@@ -1,0 +1,15 @@
+title = "Bridgewright gitleaks config"
+
+[extend]
+useDefault = true
+
+# No path allowlist: a real secret copied into .env.example must still be caught.
+[allowlist]
+description = "Obvious placeholders in committed example configs"
+stopwords = ["changeme", "placeholder", "your-token-here", "example-only"]
+
+[[rules]]
+id = "wireguard-secret"
+description = "WireGuard private or pre-shared key assignment"
+regex = '(?im)^\s*(?:PrivateKey|PresharedKey)\s*=\s*([A-Za-z0-9+/]{43}=)\s*$'
+secretGroup = 1

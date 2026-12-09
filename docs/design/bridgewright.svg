@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128">
+  <title>Bridgewright stone arch</title>
+  <rect width="128" height="128" rx="26" fill="#060607"/>
+  <g fill="#e1e3e7" stroke="#131416" stroke-width="2" stroke-linejoin="round">
+    <path d="M17 81V65h18l3 16zM18 82h20v12H18zM90 81l3-16h18v16zM90 82h20v12H90z"/>
+    <path d="M17 65a49 49 0 0 1 11-27l15 14a29 29 0 0 0-7 13z"/>
+    <path d="M28 38a49 49 0 0 1 23-14l5 20a29 29 0 0 0-13 8z"/>
+    <path d="M50 24a49 49 0 0 1 28 0l-6 21a29 29 0 0 0-16 0z" fill="#fff"/>
+    <path d="M77 24a49 49 0 0 1 23 14L85 52a29 29 0 0 0-13-8z"/>
+    <path d="M100 38a49 49 0 0 1 11 27H92a29 29 0 0 0-7-13z"/>
+  </g>
+  <path d="M17 98h94" stroke="#0a84ff" stroke-width="4" stroke-linecap="round"/>
+</svg>

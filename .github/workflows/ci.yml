@@ -1,0 +1,51 @@
+name: ci
+on:
+  pull_request:
+  push:
+    branches: [develop, main]
+permissions:
+  contents: read
+jobs:
+  repository:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: python3 -I -B -m unittest discover -s tooling/claude
+      - run: python3 -I -B -m unittest discover -s scripts
+  tokens:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/checkout@v7
+        with:
+          repository: EugeneHil/guardian-core
+          ref: 88698fe51ade36ccb050cb24938dfbddac464af7
+          path: upstream
+      - run: cmp docs/design/tokens.json upstream/design-tokens/tokens.json
+  native-sources:
+    runs-on: ubuntu-latest
+    outputs:
+      present: ${{ steps.detect.outputs.present }}
+    steps:
+      - uses: actions/checkout@v7
+      - id: detect
+        run: |
+          if [ -n "$(git ls-files '*.swift')" ]; then echo present=true; else echo present=false; fi >> "$GITHUB_OUTPUT"
+  macos-build:
+    needs: native-sources
+    if: needs.native-sources.outputs.present == 'true'
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: jdx/mise-action@v5
+      - run: bash scripts/build.sh
+  macos-quality:
+    needs: native-sources
+    if: needs.native-sources.outputs.present == 'true'
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: jdx/mise-action@v5
+      - run: brew install swiftlint swiftformat
+      - run: bash scripts/lint.sh
+      - run: bash scripts/coverage.sh
