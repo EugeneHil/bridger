@@ -4,7 +4,7 @@ The [Guardian knight](https://github.com/EugeneHil/guardian-macos/blob/main/Guar
 
 | Concept | Visual direction |
 | --- | --- |
-| [1. Fortified Bridge](fortified-bridge.png) | A masonry bridge inside an open shield. The shield is closest to Guardian's outline. |
+| [1. Fortified Bridge](fortified-bridge.png) | A masonry bridge inside a shield with a closed, pointed top. |
 | [2. Keystone Gate](keystone-gate.png) | A single arch with an oversized keystone. The gate's lower edges form the shield point. |
 | [3. Twin Towers](twin-towers.png) | A broad span between two towers. Large shapes and a clear arch opening hold up at small sizes. |
 
