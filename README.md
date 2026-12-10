@@ -29,6 +29,8 @@ bash scripts/coverage.sh
 
 The build script generates the project with the pinned Tuist version and builds the `Bridger-iOS` and `Bridger-macOS` schemes with signing disabled. Coverage runs the hostless `BridgerTests` scheme on macOS, retains the result bundle and JSON report under `build/`, and enforces 80% line coverage for application logic. The current hosts show the unconfigured state. WireGuard integration and signed-device validation are tracked in the implementation plan.
 
+Once manual dispatch is available on the default branch, use **Actions → ci → Run workflow** and select the branch to run these unsigned checks on GitHub's macOS runners.
+
 ## Engineering baseline
 
 The guard and tests, coverage calculator, lint settings, tooling pins, pre-commit checks, secret scanning and PR conventions are derived from [guardian-macos at the reference revision](https://github.com/EugeneHil/guardian-macos/tree/1fcefa127cf63ebe402d767de7613bcbb80f2800). The [palette snapshot](docs/design/tokens.json) comes from the guardian-core revision pinned by that checkout. CI compares the snapshot to upstream. Native CI becomes mandatory when tracked Swift sources appear.
