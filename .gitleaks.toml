@@ -1,4 +1,4 @@
-title = "Bridgewright gitleaks config"
+title = "Bridger gitleaks config"
 
 [extend]
 useDefault = true

@@ -1,4 +1,4 @@
-# Bridgewright development standards
+# Bridger development standards
 
 - Use Russian for conversation and English for repository content. Commit on the owner's behalf as EugeneHil <7253357+EugeneHil@users.noreply.github.com>. Keep existing authorship intact.
 - Follow TDD for behavior changes. Observe a failing test, implement the minimum, run the tests and refactor.
