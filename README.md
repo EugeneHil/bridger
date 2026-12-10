@@ -1,10 +1,10 @@
-# Bridgewright
+# Bridger
 
-Bridgewright is a native WireGuard client for iPhone and Mac in the Guardian family. Each device imports a single profile for an existing VPN server.
+Bridger is a native WireGuard client for iPhone and Mac in the Guardian family. Each device imports a single profile for an existing VPN server.
 
 [Implementation handoff](docs/superpowers/plans/2026-12-09-vpn-plan.md) · [Product design](docs/superpowers/specs/2026-12-09-vpn-design.md) · [Interactive preview](docs/design/preview.html)
 
-![Bridgewright dashboard on both platforms](docs/design/comparison.png)
+![Bridger dashboard on both platforms](docs/design/comparison.png)
 
 ## Start development
 

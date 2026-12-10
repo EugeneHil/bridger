@@ -4,7 +4,7 @@ Status: accepted
 
 ## Context
 
-The existing VPS runs WireGuard. Bridgewright needs a common client implementation for two Apple platforms and the Guardian family's development standards.
+The existing VPS runs WireGuard. Bridger needs a common client implementation for two Apple platforms and the Guardian family's development standards.
 
 ## Decision
 
