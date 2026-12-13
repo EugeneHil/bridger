@@ -4,7 +4,11 @@ import SwiftUI
 struct BridgerApp: App {
     var body: some Scene {
         WindowGroup("Bridger") {
-            TunnelPlaceholderView()
+            TunnelDashboardView(model: TunnelDashboardModel(for: .init(
+                connection: .disconnected, profile: nil, handshake: .unavailable, failure: nil
+            ), profile: nil)) {
+                // The controller wiring arrives with the system adapters.
+            }
         }
     }
 }

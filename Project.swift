@@ -8,6 +8,9 @@ let iOSExtension = "\(iOSHost)-Tunnel"
 let macOSExtension = "\(macOSHost)-Tunnel"
 let tests = "BridgerTests"
 
+/// The approved B3 icon master is packaged as a single-size 1024 pt AppIcon.
+let iconSettings: Settings = .settings(base: ["ASSETCATALOG_COMPILER_APPICON_NAME": "AppIcon"])
+
 /// The packet tunnel extension plist: the system launches the provider class
 /// declared here instead of a user interface.
 let extensionInfoPlist: [String: Plist.Value] = [
@@ -18,10 +21,11 @@ let extensionInfoPlist: [String: Plist.Value] = [
     ],
 ]
 
-/// Tunnel extensions share the app logic but never the views.
+/// Tunnel extensions share the app logic but never the views or the
+/// platform UI glue.
 let extensionSources: SourceFilesList = [
     .glob("Tunnel/**"),
-    .glob("Shared/**", excluding: ["Shared/Views/**"]),
+    .glob("Shared/**", excluding: ["Shared/Views/**", "Shared/UI/**"]),
 ]
 
 /// Runs the vendored WireGuardKit Go bridge Makefile (ADR-0002) before any
@@ -66,7 +70,9 @@ let project = Project(
                 "UILaunchScreen": [:],
             ]),
             sources: ["Apps/iOS/**", "Shared/**"],
-            dependencies: [.target(name: iOSExtension)]
+            resources: ["Resources/iOS/**"],
+            dependencies: [.target(name: iOSExtension)],
+            settings: iconSettings
         ),
         .target(
             name: macOSHost,
@@ -77,7 +83,9 @@ let project = Project(
             deploymentTargets: macOSDeployment,
             infoPlist: .extendingDefault(with: ["CFBundleDisplayName": "Bridger"]),
             sources: ["Apps/macOS/**", "Shared/**"],
-            dependencies: [.target(name: macOSExtension)]
+            resources: ["Resources/macOS/**"],
+            dependencies: [.target(name: macOSExtension)],
+            settings: iconSettings
         ),
         .target(
             name: iOSExtension,
