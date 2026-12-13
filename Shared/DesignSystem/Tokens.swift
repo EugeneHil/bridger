@@ -13,6 +13,10 @@ enum Guardian {
         static let cardPadding: CGFloat = 12
         static let cardRadius: CGFloat = 10
         static let buttonRadius: CGFloat = 6
+        /// Minimum hit area for every control, as the iPhone layout requires.
+        static let minimumHitSize: CGFloat = 44
+        /// Width of the import preview sheet.
+        static let previewWidth: CGFloat = 320
         /// Mac windows narrower than this stack the cards like the iPhone.
         static let sideBySideWidth: CGFloat = 560
     }

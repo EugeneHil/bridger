@@ -2,11 +2,16 @@ import SwiftUI
 
 /// The Guardian-family tunnel dashboard: a status header with the ON/OFF
 /// badge, one primary action, and a details card with the endpoint, routes
-/// and DNS in monospace. The iPhone stacks the cards; the Mac places them
-/// side by side when the window is wide enough (560 pt threshold).
+/// and DNS in monospace. While disconnected the profile can be replaced or
+/// removed. The iPhone stacks the cards; the Mac places them side by side
+/// when the window is wide enough (560 pt threshold).
 struct TunnelDashboardView: View {
     let model: TunnelDashboardModel
     let action: () -> Void
+    /// Whether Replace and Remove are offered.
+    var canEditProfile = false
+    var onReplace: () -> Void = {}
+    var onRemove: () -> Void = {}
 
     var body: some View {
         #if os(macOS)
@@ -79,47 +84,40 @@ struct TunnelDashboardView: View {
             Button(action: action) {
                 Text(model.actionTitle)
                     .font(.system(size: Guardian.Metrics.bodySize, weight: .medium))
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, Guardian.Metrics.buttonRadius)
+                    .frame(maxWidth: .infinity, minHeight: Guardian.Metrics.minimumHitSize)
             }
             .buttonStyle(.borderedProminent)
             .tint(Guardian.Palette.accent)
             .disabled(!model.actionEnabled)
             .cornerRadius(Guardian.Metrics.buttonRadius)
             .accessibilityHint(model.actionEnabled ? "Activates the primary tunnel action" : "")
+            if canEditProfile {
+                HStack(spacing: Guardian.Metrics.buttonRadius) {
+                    profileButton("Replace…", action: onReplace)
+                    profileButton("Remove…", action: onRemove)
+                }
+            }
         }
         .padding(Guardian.Metrics.cardPadding)
         .background(
             RoundedRectangle(cornerRadius: Guardian.Metrics.cardRadius)
                 .fill(Color.secondary.opacity(0.08))
         )
+    }
+
+    private func profileButton(_ title: String, action: @escaping () -> Void) -> some View {
+        Button(title, action: action)
+            .font(.system(size: Guardian.Metrics.bodySize))
+            .buttonStyle(.bordered)
+            .frame(minHeight: Guardian.Metrics.minimumHitSize)
     }
 
     private func detailsCard(_ details: TunnelDashboardModel.Details) -> some View {
-        VStack(alignment: .leading, spacing: Guardian.Metrics.buttonRadius) {
-            detailRow("Endpoint", details.endpoint)
-            detailRow("Routes", details.routes.joined(separator: ", "))
-            detailRow("DNS", details.dns)
-        }
-        .padding(Guardian.Metrics.cardPadding)
-        .background(
-            RoundedRectangle(cornerRadius: Guardian.Metrics.cardRadius)
-                .fill(Color.secondary.opacity(0.08))
-        )
-    }
-
-    private func detailRow(_ title: String, _ value: String) -> some View {
-        VStack(alignment: .leading, spacing: 2) {
-            Text(title)
-                .font(.system(size: Guardian.Metrics.captionSize))
-                .foregroundStyle(.secondary)
-            Text(value)
-                .font(.system(size: Guardian.Metrics.monoSize, weight: .medium, design: .monospaced))
-                .textSelection(.enabled)
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .accessibilityElement(children: .combine)
-        .accessibilityLabel(title)
-        .accessibilityValue(value)
+        TunnelDetailRows(details: details)
+            .padding(Guardian.Metrics.cardPadding)
+            .background(
+                RoundedRectangle(cornerRadius: Guardian.Metrics.cardRadius)
+                    .fill(Color.secondary.opacity(0.08))
+            )
     }
 }

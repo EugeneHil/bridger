@@ -11,6 +11,8 @@ struct TunnelDashboardModel: Equatable {
     )
 
     struct Details: Equatable {
+        static let empty = Details(endpoint: "", routes: [], dns: "", rowsText: "")
+
         let endpoint: String
         let routes: [String]
         let dns: String
