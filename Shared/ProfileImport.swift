@@ -13,6 +13,8 @@ enum ProfileImport {
         let persistentKeepalive: UInt16?
     }
 
+    /// What the user confirms before anything is saved. It carries no key
+    /// material.
     struct Preview: Equatable {
         let name: String?
         let addresses: [String]
@@ -20,6 +22,38 @@ enum ProfileImport {
         let mtu: UInt16?
         let listenPort: UInt16?
         let peer: PeerSummary
+
+        init(name: String?, decoded: Decoded) {
+            self.name = name
+            addresses = decoded.addresses
+            dnsServers = decoded.dnsServers
+            mtu = decoded.mtu
+            listenPort = decoded.listenPort
+            peer = PeerSummary(
+                endpoint: decoded.peer.endpoint,
+                allowedIPs: decoded.peer.allowedIPs,
+                persistentKeepalive: decoded.peer.persistentKeepalive
+            )
+        }
+    }
+
+    /// The whole profile, key material included. Only the tunnel provider
+    /// consumes it; the host shows the preview instead.
+    struct Decoded: Equatable, Sendable {
+        let privateKey: Data
+        let addresses: [String]
+        let dnsServers: [String]
+        let mtu: UInt16?
+        let listenPort: UInt16?
+        let peer: DecodedPeer
+    }
+
+    struct DecodedPeer: Equatable, Sendable {
+        let publicKey: Data
+        let presharedKey: Data?
+        let endpoint: String
+        let allowedIPs: [String]
+        let persistentKeepalive: UInt16?
     }
 
     enum Failure: Error, Equatable {
@@ -49,6 +83,11 @@ enum ProfileImport {
     /// Parses the profile text and returns what the user should confirm
     /// before anything is saved.
     static func preview(name: String?, text: String) throws -> Preview {
+        try Preview(name: name, decoded: decode(text))
+    }
+
+    /// Parses the whole profile under the same rules as the preview.
+    static func decode(_ text: String) throws -> Decoded {
         let sections = Self.parseSections(text)
         guard let interface = sections.last(where: { $0.name == "Interface" }) else {
             throw sections.isEmpty ? Failure.empty : Failure.missingInterfaceSection
@@ -61,8 +100,8 @@ enum ProfileImport {
         try Self.rejectUnsupported(in: interface, allowed: interfaceFields)
         try Self.rejectUnsupported(in: peer, allowed: peerFields)
 
-        let privateKey = try Self.required("PrivateKey", in: interface)
-        guard Self.isValidKey(privateKey) else { throw Failure.invalidPrivateKey }
+        let privateKeyValue = try Self.required("PrivateKey", in: interface)
+        let privateKey = try Self.key(privateKeyValue, otherwise: Failure.invalidPrivateKey)
 
         let addresses = try Self.list("Address", in: interface)
             .map { value -> String in
@@ -79,11 +118,10 @@ enum ProfileImport {
         let mtu = try number("MTU", in: interface, otherwise: .invalidMTU)
         let listenPort = try number("ListenPort", in: interface, otherwise: .invalidListenPort)
 
-        let publicKey = try Self.required("PublicKey", in: peer)
-        guard Self.isValidKey(publicKey) else { throw Failure.invalidPublicKey }
-        if let preshared = Self.optional("PresharedKey", in: peer), !Self.isValidKey(preshared) {
-            throw Failure.invalidPresharedKey
-        }
+        let publicKeyValue = try Self.required("PublicKey", in: peer)
+        let publicKey = try Self.key(publicKeyValue, otherwise: Failure.invalidPublicKey)
+        let presharedKey = try Self.optional("PresharedKey", in: peer)
+            .map { try Self.key($0, otherwise: Failure.invalidPresharedKey) }
 
         let allowedIPs = try Self.list("AllowedIPs", in: peer).map { value -> String in
             guard let parsed = Self.parseAddress(value) else { throw Failure.invalidAddress("AllowedIPs") }
@@ -95,14 +133,19 @@ enum ProfileImport {
 
         let keepalive = try Self.number("PersistentKeepalive", in: peer, otherwise: Failure.invalidKeepalive)
 
-        return Preview(
-            name: name,
+        return Decoded(
+            privateKey: privateKey,
             addresses: addresses,
             dnsServers: dnsServers,
             mtu: mtu,
             listenPort: listenPort,
-            peer: PeerSummary(endpoint: Self.render(endpoint), allowedIPs: allowedIPs,
-                              persistentKeepalive: keepalive)
+            peer: DecodedPeer(
+                publicKey: publicKey,
+                presharedKey: presharedKey,
+                endpoint: Self.render(endpoint),
+                allowedIPs: allowedIPs,
+                persistentKeepalive: keepalive
+            )
         )
     }
 
@@ -172,9 +215,10 @@ enum ProfileImport {
         return value
     }
 
-    private static func isValidKey(_ value: String) -> Bool {
-        guard let data = Data(base64Encoded: value) else { return false }
-        return data.count == 32
+    /// Decodes a 32-byte base64 key.
+    private static func key(_ value: String, otherwise failure: Failure) throws -> Data {
+        guard let data = Data(base64Encoded: value), data.count == 32 else { throw failure }
+        return data
     }
 
     /// Canonicalizes "host[/prefix]"; an omitted prefix takes the family

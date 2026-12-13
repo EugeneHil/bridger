@@ -121,6 +121,8 @@ let project = Project(
             deploymentTargets: macOSDeployment,
             sources: [
                 .glob("Shared/**", excluding: ["Shared/Views/**"]),
+                // The provider subclass needs a running Network Extension.
+                .glob("Tunnel/**", excluding: ["Tunnel/PacketTunnelProvider.swift"]),
                 "Tests/**",
             ],
             scripts: wireGuardBridgeScript,

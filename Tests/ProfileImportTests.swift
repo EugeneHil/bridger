@@ -181,4 +181,50 @@ final class ProfileImportTests: XCTestCase {
 
         XCTAssertEqual(result.peer.persistentKeepalive, 25)
     }
+
+    // MARK: - Engine decoding
+
+    func testDecodeCarriesTheKeyMaterialTheEngineNeeds() throws {
+        let decoded = try ProfileImport.decode([
+            interfaceLines(["DNS": "203.0.113.53", "MTU": "1420", "ListenPort": "51821"]),
+            peerLines(endpoint: "[2001:db8::1]:51820", overrides: ["PresharedKey": key, "PersistentKeepalive": "25"]),
+        ].joined(separator: "\n\n"))
+
+        XCTAssertEqual(decoded.privateKey, Data(repeating: 7, count: 32))
+        XCTAssertEqual(decoded.addresses, ["10.7.0.2/32"])
+        XCTAssertEqual(decoded.dnsServers, ["203.0.113.53"])
+        XCTAssertEqual(decoded.mtu, 1420)
+        XCTAssertEqual(decoded.listenPort, 51821)
+        XCTAssertEqual(decoded.peer.publicKey, Data(repeating: 9, count: 32))
+        XCTAssertEqual(decoded.peer.presharedKey, Data(repeating: 7, count: 32))
+        XCTAssertEqual(decoded.peer.endpoint, "[2001:db8::1]:51820")
+        XCTAssertEqual(decoded.peer.allowedIPs, ["0.0.0.0/0", "::/0"])
+        XCTAssertEqual(decoded.peer.persistentKeepalive, 25)
+    }
+
+    func testDecodeOmitsAnAbsentPresharedKey() throws {
+        let decoded = try ProfileImport.decode([interfaceLines(), peerLines()].joined(separator: "\n\n"))
+
+        XCTAssertNil(decoded.peer.presharedKey)
+    }
+
+    func testDecodeRejectsWhatThePreviewRejects() {
+        let text = [interfaceLines(), peerLines(), peerLines()].joined(separator: "\n")
+
+        XCTAssertThrowsError(try ProfileImport.decode(text)) { error in
+            XCTAssertEqual(error as? ProfileImport.Failure, .multiplePeerSections)
+        }
+    }
+
+    func testPreviewShowsTheDecodedProfileWithoutCarryingKeys() throws {
+        let text = [interfaceLines(["DNS": "203.0.113.53"]), peerLines()].joined(separator: "\n\n")
+
+        let result = try preview(text)
+        let decoded = try ProfileImport.decode(text)
+
+        XCTAssertEqual(result.addresses, decoded.addresses)
+        XCTAssertEqual(result.dnsServers, decoded.dnsServers)
+        XCTAssertEqual(result.peer.allowedIPs, decoded.peer.allowedIPs)
+        XCTAssertEqual(result.peer.endpoint, decoded.peer.endpoint)
+    }
 }
