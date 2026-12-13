@@ -4,7 +4,25 @@ let bundleID = "com.eugenehil.bridger"
 let macOSDeployment = DeploymentTargets.macOS("12.0")
 let iOSHost = "Bridger-iOS"
 let macOSHost = "Bridger-macOS"
+let iOSExtension = "\(iOSHost)-Tunnel"
+let macOSExtension = "\(macOSHost)-Tunnel"
 let tests = "BridgerTests"
+
+/// The packet tunnel extension plist: the system launches the provider class
+/// declared here instead of a user interface.
+let extensionInfoPlist: [String: Plist.Value] = [
+    "CFBundleDisplayName": "Bridger",
+    "NSExtension": [
+        "NSExtensionPointIdentifier": "com.apple.networkextension.packet-tunnel",
+        "NSExtensionPrincipalClass": "$(PRODUCT_MODULE_NAME).PacketTunnelProvider",
+    ],
+]
+
+/// Tunnel extensions share the app logic but never the views.
+let extensionSources: SourceFilesList = [
+    .glob("Tunnel/**"),
+    .glob("Shared/**", excluding: ["Shared/Views/**"]),
+]
 
 /// Runs the vendored WireGuardKit Go bridge Makefile (ADR-0002) before any
 /// target that links WireGuardKit compiles or links.
@@ -47,7 +65,8 @@ let project = Project(
                 "CFBundleDisplayName": "Bridger",
                 "UILaunchScreen": [:],
             ]),
-            sources: ["Apps/iOS/**", "Shared/**"]
+            sources: ["Apps/iOS/**", "Shared/**"],
+            dependencies: [.target(name: iOSExtension)]
         ),
         .target(
             name: macOSHost,
@@ -57,7 +76,34 @@ let project = Project(
             bundleId: "\(bundleID).mac",
             deploymentTargets: macOSDeployment,
             infoPlist: .extendingDefault(with: ["CFBundleDisplayName": "Bridger"]),
-            sources: ["Apps/macOS/**", "Shared/**"]
+            sources: ["Apps/macOS/**", "Shared/**"],
+            dependencies: [.target(name: macOSExtension)]
+        ),
+        .target(
+            name: iOSExtension,
+            destinations: [.iPhone],
+            product: .appExtension,
+            productName: "BridgerTunnel",
+            bundleId: "\(bundleID).tunnel",
+            deploymentTargets: .iOS("15.0"),
+            infoPlist: .extendingDefault(with: extensionInfoPlist),
+            sources: extensionSources,
+            scripts: wireGuardBridgeScript,
+            dependencies: [.package(product: "WireGuardKit")],
+            settings: wireGuardLinkSettings
+        ),
+        .target(
+            name: macOSExtension,
+            destinations: .macOS,
+            product: .appExtension,
+            productName: "BridgerTunnel",
+            bundleId: "\(bundleID).mac.tunnel",
+            deploymentTargets: macOSDeployment,
+            infoPlist: .extendingDefault(with: extensionInfoPlist),
+            sources: extensionSources,
+            scripts: wireGuardBridgeScript,
+            dependencies: [.package(product: "WireGuardKit")],
+            settings: wireGuardLinkSettings
         ),
         .target(
             name: tests,
