@@ -11,7 +11,17 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
     private static let tunnelName = "Bridger"
 
     /// Resolves a saved reference to the stored WireGuard configuration.
-    var secretResolver: (Data) -> Data? = { _ in nil }
+    var secretResolver: (Data) -> Data? = { reference in
+        PacketTunnelProvider.defaultSecretStore.syncSecret(for: reference)
+    }
+
+    /// The device-only store under the access group shared with the host.
+    private static let defaultSecretStore = KeychainSecretStore(
+        client: SecurityKeychainClient(),
+        accessGroup: KeychainSecretStore.sharedAccessGroup(
+            applicationIdentifierPrefix: Bundle.main.object(forInfoDictionaryKey: "AppIdentifierPrefix") as? String
+        )
+    )
 
     private var engine: WireGuardAdapter?
     private var pump: PacketPump?

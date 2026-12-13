@@ -1,0 +1,98 @@
+import NetworkExtension
+import XCTest
+
+final class StoredProfileObservingTests: XCTestCase {
+    private let calls = ScriptedCalls()
+    private let keychain = FakeKeychain()
+    private lazy var store = ProfileStore(
+        secrets: KeychainSecretStore(client: keychain, accessGroup: nil),
+        preferences: NETunnelProviderSystem(calls: calls)
+    )
+    private lazy var system = StoredProfileObserving(calls: calls, store: store)
+
+    // MARK: - Stored profile
+
+    func testNothingIsSavedUntilAProfileIsInstalled() async {
+        let profile = await system.savedProfile()
+
+        XCTAssertNil(profile)
+    }
+
+    func testTheSavedProfileIsTheOneTheStoreRestores() async throws {
+        try await store.install(PreparedProfile(displayName: "Office", configurationText: "synthetic wg-quick text"))
+
+        let profile = await system.savedProfile()
+
+        XCTAssertEqual(
+            profile,
+            StoredProfile(displayName: "Office", configurationText: "synthetic wg-quick text")
+        )
+    }
+
+    // MARK: - Status
+
+    func testTheCurrentStatusComesFromTheSystem() async {
+        calls.currentStatus = .connected
+        let active = await system.currentStatus()
+
+        calls.currentStatus = .disconnected
+        let inactive = await system.currentStatus()
+
+        XCTAssertEqual(active, .active)
+        XCTAssertEqual(inactive, .inactive)
+    }
+
+    func testACurrentTransitionReportsTheStateItStartedFrom() async {
+        calls.currentStatus = .disconnecting
+        let stopping = await system.currentStatus()
+
+        calls.currentStatus = .connecting
+        let starting = await system.currentStatus()
+
+        XCTAssertEqual(stopping, .active, "a tunnel still up must read as active")
+        XCTAssertEqual(starting, .inactive, "a tunnel not yet up must read as inactive")
+    }
+
+    func testTheStreamSkipsSignalsThatLeaveTheStateSettled() async {
+        let received = CollectedStatuses()
+        let stream = system.statusStream()
+        let collector = Task {
+            for await status in stream {
+                await received.append(status)
+            }
+        }
+        defer { collector.cancel() }
+
+        var reads = 0
+        for status: NEVPNStatus in [.connecting, .connected, .reasserting, .disconnecting, .disconnected] {
+            calls.currentStatus = status
+            calls.signalStatusChange()
+            reads += 1
+            let caughtUp = await calls.waitForStatusReads(reads)
+            XCTAssertTrue(caughtUp, "the stream consumer fell behind")
+        }
+
+        let settled = await received.waitForCount(3)
+        XCTAssertEqual(
+            settled, [.active, .active, .inactive],
+            "transitions publish nothing; each settled status publishes its state"
+        )
+    }
+}
+
+/// What a stream consumer has received so far.
+private actor CollectedStatuses {
+    private var values: [TunnelSystemStatus] = []
+
+    func append(_ value: TunnelSystemStatus) {
+        values.append(value)
+    }
+
+    /// Waits until `count` values arrived or the attempts run out.
+    func waitForCount(_ count: Int) async -> [TunnelSystemStatus] {
+        for _ in 0 ..< 100 where values.count < count {
+            try? await Task.sleep(nanoseconds: 20_000_000)
+        }
+        return values
+    }
+}

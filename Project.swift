@@ -69,7 +69,7 @@ let project = Project(
                 "CFBundleDisplayName": "Bridger",
                 "UILaunchScreen": [:],
             ]),
-            sources: ["Apps/iOS/**", "Shared/**"],
+            sources: ["Apps/iOS/**", "Shared/**", "System/**"],
             resources: ["Resources/iOS/**"],
             dependencies: [.target(name: iOSExtension)],
             settings: iconSettings
@@ -82,7 +82,7 @@ let project = Project(
             bundleId: "\(bundleID).mac",
             deploymentTargets: macOSDeployment,
             infoPlist: .extendingDefault(with: ["CFBundleDisplayName": "Bridger"]),
-            sources: ["Apps/macOS/**", "Shared/**"],
+            sources: ["Apps/macOS/**", "Shared/**", "System/**"],
             resources: ["Resources/macOS/**"],
             dependencies: [.target(name: macOSExtension)],
             settings: iconSettings
@@ -123,6 +123,8 @@ let project = Project(
                 .glob("Shared/**", excluding: ["Shared/Views/**"]),
                 // The provider subclass needs a running Network Extension.
                 .glob("Tunnel/**", excluding: ["Tunnel/PacketTunnelProvider.swift"]),
+                // The composition root needs a running app bundle.
+                .glob("System/**", excluding: ["System/AppGraph.swift"]),
                 "Tests/**",
             ],
             scripts: wireGuardBridgeScript,

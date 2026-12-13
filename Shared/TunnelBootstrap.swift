@@ -9,6 +9,15 @@ enum TunnelBootstrap {
     /// WireGuard configuration.
     static let profileReferenceKey = "profileReference"
 
+    /// The Keychain access group the host shares with its tunnel extension,
+    /// without the signed application identifier prefix in front of it.
+    static let keychainAccessGroupName = "com.eugenehil.bridger.shared"
+
+    /// The tunnel extension embedded in a host, by bundle identifier.
+    static func providerBundleIdentifier(hostBundleIdentifier: String) -> String {
+        hostBundleIdentifier + ".tunnel"
+    }
+
     /// What starting the tunnel can conclude from the saved state alone.
     enum StartDecision: Equatable {
         /// Nothing is saved: the user has not imported a profile yet.
