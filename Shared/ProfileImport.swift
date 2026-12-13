@@ -1,5 +1,5 @@
 import Foundation
-import WireGuardKit
+import Network
 
 /// Decodes a wg-quick profile into display metadata for the import preview.
 /// Errors are actionable and never quote secret values. The accepted grammar
@@ -66,14 +66,14 @@ enum ProfileImport {
 
         let addresses = try Self.list("Address", in: interface)
             .map { value -> String in
-                guard let range = IPAddressRange(from: value) else { throw Failure.invalidAddress("Address") }
-                return range.stringRepresentation
+                guard let parsed = Self.parseAddress(value) else { throw Failure.invalidAddress("Address") }
+                return parsed
             }
 
         let dns = Self.optional("DNS", in: interface).map(Self.splitList) ?? [String]()
         let dnsServers = try dns.map { server -> String in
-            guard let parsed = DNSServer(from: server) else { throw Failure.invalidDNS }
-            return parsed.stringRepresentation
+            guard let parsed = Self.parseIPAddress(server) else { throw Failure.invalidDNS }
+            return parsed
         }
 
         let mtu = try number("MTU", in: interface, otherwise: .invalidMTU)
@@ -86,8 +86,8 @@ enum ProfileImport {
         }
 
         let allowedIPs = try Self.list("AllowedIPs", in: peer).map { value -> String in
-            guard let range = IPAddressRange(from: value) else { throw Failure.invalidAddress("AllowedIPs") }
-            return range.stringRepresentation
+            guard let parsed = Self.parseAddress(value) else { throw Failure.invalidAddress("AllowedIPs") }
+            return parsed
         }
 
         let endpointValue = try Self.required("Endpoint", in: peer)
@@ -101,7 +101,7 @@ enum ProfileImport {
             dnsServers: dnsServers,
             mtu: mtu,
             listenPort: listenPort,
-            peer: PeerSummary(endpoint: endpoint.stringRepresentation, allowedIPs: allowedIPs,
+            peer: PeerSummary(endpoint: Self.render(endpoint), allowedIPs: allowedIPs,
                               persistentKeepalive: keepalive)
         )
     }
@@ -177,16 +177,70 @@ enum ProfileImport {
         return data.count == 32
     }
 
-    /// Parses host:port and rejects an empty host part explicitly; the
-    /// vendored parser alone accepts values like ":51820".
-    private static func parsedEndpoint(_ value: String) -> Endpoint? {
+    /// Canonicalizes "host[/prefix]"; an omitted prefix takes the family
+    /// maximum, matching wg-quick.
+    private static func parseAddress(_ value: String) -> String? {
+        let parts = value.split(separator: "/", maxSplits: 1, omittingEmptySubsequences: false)
+        guard let host = Self.parseIPAddress(String(parts[0])) else { return nil }
+        if parts.count == 1 {
+            return "\(host)/\(host.contains(":") ? 128 : 32)"
+        }
+        guard let prefix = UInt8(parts[1]) else { return nil }
+        let maximum: UInt8 = parts[0].contains(":") ? 128 : 32
+        return "\(host)/\(min(prefix, maximum))"
+    }
+
+    /// Accepts an IPv4 or IPv6 literal and returns its canonical form.
+    private static func parseIPAddress(_ value: String) -> String? {
+        if let ipv4 = IPv4Address(value) {
+            return "\(ipv4)"
+        }
+        if let ipv6 = IPv6Address(value) {
+            return "\(ipv6)"
+        }
+        return nil
+    }
+
+    private struct EndpointParts {
+        let host: String
+        let port: UInt16
+    }
+
+    /// Parses host:port and rejects an empty host part explicitly; port 0 is
+    /// not a usable WireGuard endpoint.
+    private static func parsedEndpoint(_ value: String) -> EndpointParts? {
         guard !value.isEmpty else { return nil }
+        let hostPart: String
+        let portPart: String
         if value.hasPrefix("[") {
             guard let close = value.firstIndex(of: "]"),
                   close > value.index(after: value.startIndex) else { return nil }
+            let afterClose = value.index(after: close)
+            guard afterClose < value.endIndex, value[afterClose] == ":" else { return nil }
+            let hostStart = value.index(after: value.startIndex)
+            hostPart = String(value[hostStart ..< close])
+            portPart = String(value[value.index(after: afterClose)...])
         } else {
             guard let colon = value.firstIndex(of: ":"), colon > value.startIndex else { return nil }
+            hostPart = String(value[..<colon])
+            portPart = String(value[value.index(after: colon)...])
         }
-        return Endpoint(from: value)
+        guard let port = UInt16(portPart), port != 0 else { return nil }
+        if IPv4Address(hostPart) == nil, IPv6Address(hostPart) == nil {
+            // A DNS name: keep the character set conservative like the
+            // upstream parser does for host strings.
+            let letters = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"
+            let allowed = CharacterSet(charactersIn: letters + "-._")
+            guard !hostPart.isEmpty, hostPart.unicodeScalars.allSatisfy(allowed.contains) else { return nil }
+        }
+        return EndpointParts(host: hostPart, port: port)
+    }
+
+    private static func render(_ endpoint: EndpointParts) -> String {
+        let isLiteral = IPv4Address(endpoint.host) != nil || IPv6Address(endpoint.host) != nil
+        if isLiteral, endpoint.host.contains(":") {
+            return "[\(endpoint.host)]:\(endpoint.port)"
+        }
+        return "\(endpoint.host):\(endpoint.port)"
     }
 }
