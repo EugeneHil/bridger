@@ -11,4 +11,4 @@ xcodebuild test -project Bridger.xcodeproj -scheme BridgerTests \
   -enableCodeCoverage YES -resultBundlePath "$report_dir/BridgerTests.xcresult" \
   CODE_SIGNING_ALLOWED=NO
 xcrun xccov view --report --json "$report_dir/BridgerTests.xcresult" > "$report_dir/coverage.json"
-python3 -I -B scripts/coverage_gate.py --min 80 "$report_dir/coverage.json"
+python3 -I -B scripts/coverage_gate.py --min 80 --exclude "[Ee]xternal/" "$report_dir/coverage.json"

@@ -30,11 +30,10 @@ if ! command -v go >/dev/null 2>&1; then
     exit 1
 fi
 
-# Xcode clones Swift packages next to Build/, which is where upstream's guide
-# expects the bridge to be built from.
-checkout=${BUILD_DIR%Build/*}SourcePackages/checkouts/wireguard-apple/Sources/WireGuardKitGo
+# WireGuardKit is vendored at a pinned upstream revision (ADR-0002).
+checkout="$root/external/wireguard-apple/Sources/WireGuardKitGo"
 if [ ! -d "$checkout" ]; then
-    echo "error: the wireguard-apple package checkout was not found at $checkout" >&2
+    echo "error: the vendored wireguard-apple bridge sources were not found at $checkout" >&2
     exit 1
 fi
 

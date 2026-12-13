@@ -38,8 +38,7 @@ class BuildWireGuardGoBridgeTests(unittest.TestCase):
         derived = os.path.join(self.tmp, "Derived")
         self.products = os.path.join(derived, "Build", "Products", "Debug")
         self.temp = os.path.join(derived, "Build", "Intermediates.noindex", "BridgerTests")
-        self.checkout = os.path.join(derived, "SourcePackages", "checkouts", "wireguard-apple", "Sources",
-                                     "WireGuardKitGo")
+        self.checkout = os.path.join(self.tmp, "external", "wireguard-apple", "Sources", "WireGuardKitGo")
         self.bin = os.path.join(self.tmp, "make-bin")
         self.go_bin = os.path.join(self.tmp, "go-bin")
         for path in (self.products, self.temp, self.checkout, self.bin, self.go_bin, os.path.join(self.tmp, "home")):
@@ -48,6 +47,7 @@ class BuildWireGuardGoBridgeTests(unittest.TestCase):
         self.write_executable(os.path.join(self.go_bin, "go"), GO_STUB)
         self.write_executable(os.path.join(self.bin, "make"), MAKE_STUB)
         self.env = {
+            "SRCROOT": self.tmp,
             "BUILD_DIR": os.path.join(derived, "Build", "Products"),
             "CONFIGURATION_BUILD_DIR": self.products,
             "CONFIGURATION_TEMP_DIR": self.temp,
@@ -96,7 +96,7 @@ class BuildWireGuardGoBridgeTests(unittest.TestCase):
         self.assertIn("BUILD_DIR", result.stderr)
         self.assert_make_not_called()
 
-    def test_requires_the_resolved_package_checkout(self):
+    def test_requires_the_vendored_bridge_sources(self):
         shutil.rmtree(self.checkout)
         result = self.run_script()
         self.assertNotEqual(result.returncode, 0)
