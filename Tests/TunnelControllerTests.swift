@@ -161,6 +161,35 @@ final class TunnelControllerTests: XCTestCase {
         XCTAssertNil(snapshot.failure, "an external disconnect is not an error")
     }
 
+    // MARK: - Presentation
+
+    func testEverySnapshotChangeIsPublishedInOrder() async {
+        system.configured = true
+        let received = Collected<TunnelConnection>()
+        let snapshots = controller.snapshots
+        let collector = Task {
+            for await snapshot in snapshots {
+                await received.appendDistinct(snapshot.connection)
+            }
+        }
+        defer { collector.cancel() }
+
+        await controller.refresh()
+        await controller.connect()
+        await system.emit(.active)
+
+        let connections = await received.waitForCount(3)
+        XCTAssertEqual(connections, [.disconnected, .connecting, .connected])
+    }
+
+    func testRefreshHandshakeAsksOnlyWhileConnected() async {
+        system.configured = true
+        await controller.refresh()
+        await controller.refreshHandshake()
+
+        XCTAssertEqual(provider.handshakeRequests, 0, "a disconnected tunnel has no handshake to ask for")
+    }
+
     // MARK: - Handshake
 
     func testStaleAndRecentHandshakesAreDistinguishedAtThreeMinutes() {

@@ -19,7 +19,7 @@ final class StoredProfileObservingTests: XCTestCase {
     }
 
     func testTheSavedProfileIsTheOneTheStoreRestores() async throws {
-        try await store.install(PreparedProfile(displayName: "Office", configurationText: "synthetic wg-quick text"))
+        try await store.save(PreparedProfile(displayName: "Office", configurationText: "synthetic wg-quick text"))
 
         let profile = await system.savedProfile()
 
@@ -54,7 +54,7 @@ final class StoredProfileObservingTests: XCTestCase {
     }
 
     func testTheStreamSkipsSignalsThatLeaveTheStateSettled() async {
-        let received = CollectedStatuses()
+        let received = Collected<TunnelSystemStatus>()
         let stream = system.statusStream()
         let collector = Task {
             for await status in stream {
@@ -77,22 +77,5 @@ final class StoredProfileObservingTests: XCTestCase {
             settled, [.active, .active, .inactive],
             "transitions publish nothing; each settled status publishes its state"
         )
-    }
-}
-
-/// What a stream consumer has received so far.
-private actor CollectedStatuses {
-    private var values: [TunnelSystemStatus] = []
-
-    func append(_ value: TunnelSystemStatus) {
-        values.append(value)
-    }
-
-    /// Waits until `count` values arrived or the attempts run out.
-    func waitForCount(_ count: Int) async -> [TunnelSystemStatus] {
-        for _ in 0 ..< 100 where values.count < count {
-            try? await Task.sleep(nanoseconds: 20_000_000)
-        }
-        return values
     }
 }

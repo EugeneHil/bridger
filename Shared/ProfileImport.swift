@@ -56,7 +56,7 @@ enum ProfileImport {
         let persistentKeepalive: UInt16?
     }
 
-    enum Failure: Error, Equatable {
+    enum Failure: Error, Equatable, Hashable {
         case empty
         case missingInterfaceSection
         case missingPeerSection
@@ -82,12 +82,12 @@ enum ProfileImport {
 
     /// Parses the profile text and returns what the user should confirm
     /// before anything is saved.
-    static func preview(name: String?, text: String) throws -> Preview {
+    static func preview(name: String?, text: String) throws(Failure) -> Preview {
         try Preview(name: name, decoded: decode(text))
     }
 
     /// Parses the whole profile under the same rules as the preview.
-    static func decode(_ text: String) throws -> Decoded {
+    static func decode(_ text: String) throws(Failure) -> Decoded {
         let sections = Self.parseSections(text)
         guard let interface = sections.last(where: { $0.name == "Interface" }) else {
             throw sections.isEmpty ? Failure.empty : Failure.missingInterfaceSection
@@ -104,26 +104,28 @@ enum ProfileImport {
         let privateKey = try Self.key(privateKeyValue, otherwise: Failure.invalidPrivateKey)
 
         let addresses = try Self.list("Address", in: interface)
-            .map { value -> String in
+            .map { value throws(Failure) -> String in
                 guard let parsed = Self.parseAddress(value) else { throw Failure.invalidAddress("Address") }
                 return parsed
             }
 
         let dns = Self.optional("DNS", in: interface).map(Self.splitList) ?? [String]()
-        let dnsServers = try dns.map { server -> String in
+        let dnsServers = try dns.map { server throws(Failure) -> String in
             guard let parsed = Self.parseIPAddress(server) else { throw Failure.invalidDNS }
             return parsed
         }
 
-        let mtu = try number("MTU", in: interface, otherwise: .invalidMTU)
-        let listenPort = try number("ListenPort", in: interface, otherwise: .invalidListenPort)
+        let mtu = try number("MTU", in: interface, failure: .invalidMTU)
+        let listenPort = try number("ListenPort", in: interface, failure: .invalidListenPort)
 
         let publicKeyValue = try Self.required("PublicKey", in: peer)
         let publicKey = try Self.key(publicKeyValue, otherwise: Failure.invalidPublicKey)
         let presharedKey = try Self.optional("PresharedKey", in: peer)
-            .map { try Self.key($0, otherwise: Failure.invalidPresharedKey) }
+            .map { value throws(Failure) -> Data in
+                try Self.key(value, otherwise: Failure.invalidPresharedKey)
+            }
 
-        let allowedIPs = try Self.list("AllowedIPs", in: peer).map { value -> String in
+        let allowedIPs = try Self.list("AllowedIPs", in: peer).map { value throws(Failure) -> String in
             guard let parsed = Self.parseAddress(value) else { throw Failure.invalidAddress("AllowedIPs") }
             return parsed
         }
@@ -131,7 +133,7 @@ enum ProfileImport {
         let endpointValue = try Self.required("Endpoint", in: peer)
         guard let endpoint = Self.parsedEndpoint(endpointValue) else { throw Failure.invalidEndpoint }
 
-        let keepalive = try Self.number("PersistentKeepalive", in: peer, otherwise: Failure.invalidKeepalive)
+        let keepalive = try Self.number("PersistentKeepalive", in: peer, failure: Failure.invalidKeepalive)
 
         return Decoded(
             privateKey: privateKey,
@@ -162,8 +164,11 @@ enum ProfileImport {
 
     private static func parseSections(_ text: String) -> [Section] {
         var sections: [Section] = []
-        for rawLine in text.split(separator: "\n", omittingEmptySubsequences: false) {
-            let line = rawLine.trimmingCharacters(in: .whitespaces)
+        // Files from other platforms bring a byte order mark or CRLF endings,
+        // which Swift reads as a single character.
+        let lines = text.hasPrefix("\u{FEFF}") ? text.dropFirst() : text[...]
+        for rawLine in lines.split(omittingEmptySubsequences: false, whereSeparator: \.isNewline) {
+            let line = rawLine.trimmingCharacters(in: .whitespacesAndNewlines)
             if line.isEmpty || line.hasPrefix("#") {
                 continue
             }
@@ -179,7 +184,7 @@ enum ProfileImport {
         return sections
     }
 
-    private static func rejectUnsupported(in section: Section, allowed: Set<String>) throws {
+    private static func rejectUnsupported(in section: Section, allowed: Set<String>) throws(Failure) {
         for key in section.values.keys.sorted() {
             if hooks.contains(key) {
                 throw Failure.unsupportedHook(key)
@@ -190,7 +195,7 @@ enum ProfileImport {
         }
     }
 
-    private static func required(_ key: String, in section: Section) throws -> String {
+    private static func required(_ key: String, in section: Section) throws(Failure) -> String {
         guard let value = section.values[key]?.trimmingCharacters(in: .whitespaces), !value.isEmpty else {
             throw Failure.missingField(key)
         }
@@ -201,7 +206,7 @@ enum ProfileImport {
         section.values[key]?.trimmingCharacters(in: .whitespaces)
     }
 
-    private static func list(_ key: String, in section: Section) throws -> [String] {
+    private static func list(_ key: String, in section: Section) throws(Failure) -> [String] {
         try splitList(required(key, in: section))
     }
 
@@ -209,14 +214,14 @@ enum ProfileImport {
         value.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }
     }
 
-    private static func number(_ key: String, in section: Section, otherwise failure: Failure) throws -> UInt16? {
+    private static func number(_ key: String, in section: Section, failure: Failure) throws(Failure) -> UInt16? {
         guard let raw = optional(key, in: section), !raw.isEmpty else { return nil }
         guard let value = UInt16(raw) else { throw failure }
         return value
     }
 
     /// Decodes a 32-byte base64 key.
-    private static func key(_ value: String, otherwise failure: Failure) throws -> Data {
+    private static func key(_ value: String, otherwise failure: Failure) throws(Failure) -> Data {
         guard let data = Data(base64Encoded: value), data.count == 32 else { throw failure }
         return data
     }
@@ -286,5 +291,45 @@ enum ProfileImport {
             return "[\(endpoint.host)]:\(endpoint.port)"
         }
         return "\(endpoint.host):\(endpoint.port)"
+    }
+}
+
+extension ProfileImport.Failure {
+    /// What the user can do about it. Messages name fields, never values.
+    var message: String {
+        switch self {
+        case .empty:
+            "The file is empty."
+        case .missingInterfaceSection:
+            "The file has no [Interface] section."
+        case .missingPeerSection:
+            "The file has no [Peer] section."
+        case .multiplePeerSections:
+            "Bridger connects to one server. Use a file with a single [Peer] section."
+        case let .unsupportedHook(field):
+            "Scripts are not supported. Remove \(field) from the file."
+        case let .unsupportedField(field):
+            "\(field) is not supported. Remove it from the file."
+        case let .missingField(field):
+            "\(field) is missing from the file."
+        case .invalidPrivateKey:
+            "The private key is not valid. Export the profile again."
+        case .invalidPresharedKey:
+            "The preshared key is not valid. Export the profile again."
+        case .invalidPublicKey:
+            "The peer public key is not valid. Export the profile again."
+        case let .invalidAddress(field):
+            "\(field) is not a valid address or range."
+        case .invalidDNS:
+            "DNS is not a valid server address."
+        case .invalidEndpoint:
+            "Endpoint is not a valid host and port."
+        case .invalidListenPort:
+            "ListenPort is not a valid port."
+        case .invalidMTU:
+            "MTU is not a valid number."
+        case .invalidKeepalive:
+            "PersistentKeepalive is not a valid number."
+        }
     }
 }

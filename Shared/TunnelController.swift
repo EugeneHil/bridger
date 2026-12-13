@@ -93,23 +93,36 @@ actor TunnelController {
     private let provider: any TunnelProviderControlling
     private let clock: @Sendable () -> Date
 
+    /// The wall clock, replaceable in tests.
+    nonisolated static let systemClock: @Sendable () -> Date = { Date() }
+
+    /// Every snapshot change in order, for presentation.
+    nonisolated let snapshots: AsyncStream<TunnelSnapshot>
+    private let snapshotContinuation: AsyncStream<TunnelSnapshot>.Continuation
+
     private(set) var snapshot = TunnelSnapshot(
         connection: .disconnected,
         profile: nil,
         handshake: .unavailable,
         failure: nil
-    )
+    ) {
+        didSet { snapshotContinuation.yield(snapshot) }
+    }
+
     private var hasProfile = false
     private var observing = false
 
     init(
         system: any TunnelSystemObserving,
         provider: any TunnelProviderControlling,
-        clock: @escaping @Sendable () -> Date = Date.init
+        clock: @escaping @Sendable () -> Date = TunnelController.systemClock
     ) {
         self.system = system
         self.provider = provider
         self.clock = clock
+        let (stream, continuation) = AsyncStream.makeStream(of: TunnelSnapshot.self)
+        snapshots = stream
+        snapshotContinuation = continuation
     }
 
     /// Restores the state at launch and again on foreground.
@@ -146,6 +159,12 @@ actor TunnelController {
         guard snapshot.connection == .connected else { return }
         snapshot.connection = .disconnecting
         await provider.stop()
+    }
+
+    /// Asks the provider for the last peer handshake and publishes it.
+    func refreshHandshake() async {
+        guard snapshot.connection == .connected else { return }
+        await pollHandshake()
     }
 
     private func observeSystem() async {

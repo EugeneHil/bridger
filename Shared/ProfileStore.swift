@@ -80,19 +80,16 @@ actor ProfileStore {
         self.orphanGracePeriod = orphanGracePeriod
     }
 
-    /// Imports the first profile.
-    func install(_ profile: PreparedProfile) async throws {
-        try await stage(profile)
-    }
-
-    /// Replaces the installed profile while disconnected.
-    func replace(_ profile: PreparedProfile) async throws {
+    /// Installs the first profile or replaces the installed one. A
+    /// replacement stages the new item before switching the saved reference.
+    func save(_ profile: PreparedProfile) async throws {
         let previous = await preferences.savedProfileReference()
         try await stage(profile, retiring: previous)
     }
 
-    /// Removes the confirmed profile and its secret.
-    func remove() async throws {
+    /// Removes the confirmed profile and its secret. A configuration the
+    /// system already dropped counts as removed.
+    func remove() async {
         let reference = await preferences.savedProfileReference()
         await preferences.removeProfile()
         if let reference {

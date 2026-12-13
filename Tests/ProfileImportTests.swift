@@ -182,6 +182,23 @@ final class ProfileImportTests: XCTestCase {
         XCTAssertEqual(result.peer.persistentKeepalive, 25)
     }
 
+    // MARK: - File quirks
+
+    func testCRLFLineEndingsAreAccepted() throws {
+        let text = [interfaceLines(), peerLines()].joined(separator: "\n\n").replacingOccurrences(
+            of: "\n",
+            with: "\r\n"
+        )
+
+        XCTAssertEqual(try preview(text), try preview(text.replacingOccurrences(of: "\r\n", with: "\n")))
+    }
+
+    func testAByteOrderMarkBeforeTheFirstSectionIsIgnored() throws {
+        let text = "\u{FEFF}" + [interfaceLines(), peerLines()].joined(separator: "\n\n")
+
+        XCTAssertEqual(try preview(text).addresses, ["10.7.0.2/32"])
+    }
+
     // MARK: - Engine decoding
 
     func testDecodeCarriesTheKeyMaterialTheEngineNeeds() throws {

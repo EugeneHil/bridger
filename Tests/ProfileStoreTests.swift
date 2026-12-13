@@ -20,7 +20,7 @@ final class ProfileStoreTests: XCTestCase {
 
     private func installAndExpectSuccess() async {
         do {
-            try await store.install(makeProfile())
+            try await store.save(makeProfile())
         } catch {
             XCTFail("install failed: \(error)")
         }
@@ -37,7 +37,7 @@ final class ProfileStoreTests: XCTestCase {
     // MARK: - Install
 
     func testInstallSavesTheSecretAndItsReferenceInPreferences() async throws {
-        try await store.install(makeProfile())
+        try await store.save(makeProfile())
 
         let maybeReference = await currentReference()
         let reference = try XCTUnwrap(maybeReference)
@@ -53,7 +53,7 @@ final class ProfileStoreTests: XCTestCase {
         preferences.saveResults.append(ProfileStoreError.permissionDenied)
 
         do {
-            try await store.replace(makeProfile(name: "Broken"))
+            try await store.save(makeProfile(name: "Broken"))
             XCTFail("replace must fail")
         } catch let error as ProfileStoreError {
             XCTAssertEqual(error, .permissionDenied)
@@ -71,7 +71,7 @@ final class ProfileStoreTests: XCTestCase {
         preferences.saveResults.append(ProfileStoreError.permissionDenied)
 
         do {
-            try await store.install(makeProfile())
+            try await store.save(makeProfile())
             XCTFail("install must fail when the system denies permission")
         } catch let error as ProfileStoreError {
             XCTAssertEqual(error, .permissionDenied)
@@ -89,7 +89,7 @@ final class ProfileStoreTests: XCTestCase {
         let maybeOld = await currentReference()
         let oldReference = try XCTUnwrap(maybeOld)
 
-        try await store.replace(makeProfile(name: "Other"))
+        try await store.save(makeProfile(name: "Other"))
 
         let maybeCurrent = await currentReference()
         let reference = try XCTUnwrap(maybeCurrent)
@@ -106,7 +106,7 @@ final class ProfileStoreTests: XCTestCase {
         let maybeCurrent = await currentReference()
         let reference = try XCTUnwrap(maybeCurrent)
 
-        try await store.remove()
+        await store.remove()
 
         XCTAssertNil(preferences.savedReference)
         let secret = await secret(for: reference)
@@ -116,7 +116,7 @@ final class ProfileStoreTests: XCTestCase {
     // MARK: - Restore
 
     func testRestoreReturnsTheSavedProfileAfterRelaunch() async throws {
-        try await store.install(makeProfile(name: "Office"))
+        try await store.save(makeProfile(name: "Office"))
 
         let restored = try await store.restore()
 

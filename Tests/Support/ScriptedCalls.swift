@@ -20,6 +20,7 @@ final class ScriptedCalls: TunnelSystemCalling, @unchecked Sendable {
     private(set) var sentMessages: [Data] = []
     private(set) var removeCalls = 0
     private(set) var stopCalls = 0
+    private(set) var startCalls = 0
     private(set) var statusReads = 0
 
     init() {
@@ -61,6 +62,7 @@ final class ScriptedCalls: TunnelSystemCalling, @unchecked Sendable {
     }
 
     func start() async throws {
+        startCalls += 1
         if let startError {
             throw startError
         }

@@ -3,7 +3,13 @@ import SwiftUI
 /// Pure presentation mapping from the tunnel snapshot to what the dashboard
 /// shows. The wording must never claim the VPS is reachable: an active local
 /// interface says nothing about the peer.
-struct TunnelDashboardModel {
+struct TunnelDashboardModel: Equatable {
+    /// The window before anything is saved.
+    static let empty = TunnelDashboardModel(
+        for: TunnelSnapshot(connection: .disconnected, profile: nil, handshake: .unavailable, failure: nil),
+        profile: nil
+    )
+
     struct Details: Equatable {
         let endpoint: String
         let routes: [String]
@@ -34,7 +40,7 @@ struct TunnelDashboardModel {
     init(for snapshot: TunnelSnapshot, profile: StoredProfile?, now: @autoclosure () -> Date = Date()) {
         let parsed = profile.flatMap { try? ProfileImport.preview(name: $0.displayName, text: $0.configurationText) }
         let name = parsed?.name ?? profile?.displayName ?? "No tunnel configured"
-        let details = Self.details(from: parsed)
+        let details = parsed.map(Self.details(of:))
         let failure = Self.failureMessage(snapshot.failure)
 
         switch snapshot.connection {
@@ -130,8 +136,8 @@ struct TunnelDashboardModel {
         }
     }
 
-    private static func details(from preview: ProfileImport.Preview?) -> Details? {
-        guard let preview else { return nil }
+    /// Endpoint, routes and DNS as the preview and the dashboard show them.
+    static func details(of preview: ProfileImport.Preview) -> Details {
         let endpoint = preview.peer.endpoint
         let routes = preview.peer.allowedIPs
         let dns = preview.dnsServers.isEmpty ? "unspecified" : preview.dnsServers.joined(separator: ", ")
