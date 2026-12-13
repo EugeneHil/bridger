@@ -7,7 +7,7 @@ struct PreparedProfile: Sendable {
 }
 
 /// A stored profile as restored from the system configuration.
-struct StoredProfile: Sendable {
+struct StoredProfile: Equatable, Sendable {
     let displayName: String
     let configurationText: String
 }
