@@ -5,6 +5,7 @@ import SwiftUI
 struct BridgerRootView: View {
     let model: AppModel
     @State private var state = AppState.initial
+    @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
         dashboard
@@ -18,6 +19,11 @@ struct BridgerRootView: View {
                 model.start()
                 for await change in model.changes {
                     state = change
+                }
+            }
+            .onChange(of: scenePhase) { phase in
+                if phase == .active {
+                    Task { await model.refresh() }
                 }
             }
     }

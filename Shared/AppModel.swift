@@ -106,6 +106,15 @@ final class AppModel {
         })
     }
 
+    /// Restores the saved profile and the system state when the window
+    /// becomes active again: the tunnel may have changed while no signal
+    /// was delivered.
+    func refresh() async {
+        await controller.refresh()
+        let snapshot = await controller.snapshot
+        apply(snapshot)
+    }
+
     /// The dashboard's one action: import, connect or disconnect.
     func primaryAction() async {
         switch state.connection {

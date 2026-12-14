@@ -87,6 +87,40 @@ final class AppModelTests: XCTestCase {
         XCTAssertTrue(state.canEditProfile)
     }
 
+    // MARK: - Foreground refresh
+
+    func testRefreshPicksUpAChangeMadeWhileNoSignalWasDelivered() async throws {
+        model.start()
+        try await settleAfterRefresh()
+        let initialHasProfile = model.state.hasProfile
+        XCTAssertFalse(initialHasProfile)
+
+        // A profile appears without the change stream firing.
+        try await store.save(PreparedProfile(displayName: "Office", configurationText: SyntheticProfile.text))
+
+        await model.refresh()
+        let refreshed = model.state
+
+        XCTAssertTrue(refreshed.hasProfile, "the refresh must pick up what the stream missed")
+        XCTAssertEqual(refreshed.dashboard.statusText, "Office")
+        XCTAssertEqual(refreshed.dashboard.actionTitle, "Connect")
+    }
+
+    func testRefreshWhileConnectedRereadsTheHandshake() async throws {
+        try await startWithAnInstalledProfile(connected: true)
+        let requestsBefore = calls.sentMessages.count
+
+        calls.reply = TunnelProviderMessage.handshakeReply(Date())
+        await model.refresh()
+        let refreshed = await model.settle { $0.dashboard.handshakeLine != nil }
+
+        XCTAssertGreaterThan(
+            calls.sentMessages.count, requestsBefore,
+            "a foreground refresh must ask the provider for the handshake again"
+        )
+        XCTAssertEqual(refreshed.dashboard.handshakeLine, "Last handshake 0 min ago")
+    }
+
     // MARK: - Primary action
 
     func testThePrimaryActionConnectsAndDisconnectsThroughTheSystem() async throws {
