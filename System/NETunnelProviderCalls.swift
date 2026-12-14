@@ -34,11 +34,10 @@ final class NETunnelProviderCalls: TunnelSystemCalling {
 
     func save(_ record: SystemTunnelRecord) async throws {
         let manager = try await ownedManager() ?? NETunnelProviderManager()
-        let tunnel = (manager.protocolConfiguration as? NETunnelProviderProtocol) ?? NETunnelProviderProtocol()
-        tunnel.providerBundleIdentifier = providerIdentifier
-        tunnel.providerConfiguration = Self.providerConfiguration(reference: record.profileReference)
-        tunnel.serverAddress = Self.unspecifiedServer
-        manager.protocolConfiguration = tunnel
+        manager.protocolConfiguration = Self.makeProviderProtocol(
+            providerIdentifier: providerIdentifier,
+            reference: record.profileReference
+        )
         manager.localizedDescription = record.displayName ?? "Bridger"
         manager.isEnabled = true
         try await manager.saveToPreferences()
@@ -79,6 +78,18 @@ final class NETunnelProviderCalls: TunnelSystemCalling {
                 continuation.resume(returning: nil)
             }
         }
+    }
+
+    /// The tunnel protocol pointing at this app's extension and carrying the
+    /// Keychain reference. The system requires a server address and shows it
+    /// in Settings; the real endpoint stays in the Keychain-protected
+    /// profile. A plain model object, safe to build without a signed host.
+    static func makeProviderProtocol(providerIdentifier: String, reference: Data?) -> NETunnelProviderProtocol {
+        let tunnel = NETunnelProviderProtocol()
+        tunnel.providerBundleIdentifier = providerIdentifier
+        tunnel.providerConfiguration = Self.providerConfiguration(reference: reference)
+        tunnel.serverAddress = Self.unspecifiedServer
+        return tunnel
     }
 
     /// The saved configuration owned by the tunnel extension.
