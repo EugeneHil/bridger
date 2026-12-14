@@ -87,13 +87,13 @@ struct NETunnelProviderSystem: TunnelPreferencesStoring, TunnelProviderControlli
     static func change(from status: NEVPNStatus) -> TunnelSystemStatus? {
         switch status {
         case .connecting, .disconnecting:
-            return nil
+            nil
         case .connected, .reasserting:
-            return .active
+            .active
         case .invalid, .disconnected:
-            return .inactive
+            .inactive
         @unknown default:
-            return nil
+            nil
         }
     }
 
@@ -126,11 +126,11 @@ struct StoredProfileObserving: TunnelSystemObserving {
     func currentStatus() async -> TunnelSystemStatus {
         switch await calls.status() {
         case .connected, .reasserting, .disconnecting:
-            return .active
+            .active
         case .invalid, .disconnected, .connecting:
-            return .inactive
+            .inactive
         @unknown default:
-            return .inactive
+            .inactive
         }
     }
 
