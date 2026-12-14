@@ -34,14 +34,11 @@ struct BridgerRootView: View {
             action: { Task { await model.primaryAction() } },
             canEditProfile: state.canEditProfile,
             onReplace: { Task { await model.importProfile() } },
-            onRemove: { model.requestRemoval() }
+            onRemove: { model.requestRemoval() },
+            isRemovalPending: state.isRemovalPending,
+            onConfirmRemoval: { Task { await model.confirmRemoval() } },
+            onCancelRemoval: { model.cancelRemoval() }
         )
-        .alert("Remove this tunnel?", isPresented: showsRemoval) {
-            Button("Remove", role: .destructive) { Task { await model.confirmRemoval() } }
-            Button("Cancel", role: .cancel) { model.cancelRemoval() }
-        } message: {
-            Text("The profile and its key are deleted from this device.")
-        }
     }
 
     private var preview: some View {
@@ -76,17 +73,6 @@ struct BridgerRootView: View {
             set: {
                 if !$0 {
                     model.dismissNotice()
-                }
-            }
-        )
-    }
-
-    private var showsRemoval: Binding<Bool> {
-        Binding(
-            get: { state.isRemovalPending },
-            set: {
-                if !$0 {
-                    model.cancelRemoval()
                 }
             }
         )

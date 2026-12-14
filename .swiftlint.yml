@@ -4,6 +4,7 @@ included:
   - Apps
   - Tunnel
   - Tests
+  - UITests
   - Project.swift
   - Tuist.swift
 excluded:

@@ -7,6 +7,7 @@ let macOSHost = "Bridger-macOS"
 let iOSExtension = "\(iOSHost)-Tunnel"
 let macOSExtension = "\(macOSHost)-Tunnel"
 let tests = "BridgerTests"
+let uiTests = "BridgerUITests"
 
 /// The approved B3 icon master is packaged as a single-size 1024 pt AppIcon.
 let iconSettings: Settings = .settings(base: ["ASSETCATALOG_COMPILER_APPICON_NAME": "AppIcon"])
@@ -114,6 +115,16 @@ let project = Project(
             settings: wireGuardLinkSettings
         ),
         .target(
+            name: uiTests,
+            destinations: [.iPhone],
+            product: .uiTests,
+            productName: "BridgerUITests",
+            bundleId: "\(bundleID).uitests",
+            deploymentTargets: .iOS("15.0"),
+            sources: ["UITests/**"],
+            dependencies: [.target(name: iOSHost)]
+        ),
+        .target(
             name: tests,
             destinations: .macOS,
             product: .unitTests,
@@ -133,6 +144,11 @@ let project = Project(
         ),
     ],
     schemes: [
+        .scheme(
+            name: uiTests,
+            buildAction: .buildAction(targets: [.target(uiTests)]),
+            testAction: .targets([.testableTarget(target: .target(uiTests))])
+        ),
         .scheme(
             name: iOSHost,
             buildAction: .buildAction(targets: [.target(iOSHost)]),

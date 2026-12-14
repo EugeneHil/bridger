@@ -190,8 +190,10 @@ final class AppModel {
     }
 
     /// Asks for the removal confirmation, offered only while disconnected.
+    /// A repeated request while the confirmation shows is ignored, so a
+    /// double-delivered tap cannot restart the flow.
     func requestRemoval() {
-        guard state.canEditProfile else { return }
+        guard state.canEditProfile, !state.isRemovalPending else { return }
         state.isRemovalPending = true
     }
 

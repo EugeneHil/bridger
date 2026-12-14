@@ -12,6 +12,10 @@ struct TunnelDashboardView: View {
     var canEditProfile = false
     var onReplace: () -> Void = {}
     var onRemove: () -> Void = {}
+    /// The removal confirmation is showing in place of the profile buttons.
+    var isRemovalPending = false
+    var onConfirmRemoval: () -> Void = {}
+    var onCancelRemoval: () -> Void = {}
 
     // Text follows the user's content size, starting at the Guardian
     // reference sizes.
@@ -98,9 +102,21 @@ struct TunnelDashboardView: View {
             .cornerRadius(Guardian.Metrics.buttonRadius)
             .accessibilityHint(model.actionEnabled ? "Activates the primary tunnel action" : "")
             if canEditProfile {
+                // While the confirmation shows, the replaced row stays
+                // visible but inactive: an interface automation may deliver
+                // a tap twice, and the swapped-in buttons must not absorb
+                // the second delivery at the same coordinates.
                 HStack(spacing: Guardian.Metrics.buttonRadius) {
                     profileButton("Replace…", action: onReplace)
+                        .disabled(isRemovalPending)
                     profileButton("Remove…", action: onRemove)
+                        .disabled(isRemovalPending)
+                }
+                if isRemovalPending {
+                    HStack(spacing: Guardian.Metrics.buttonRadius) {
+                        destructiveButton("Confirm removal", action: onConfirmRemoval)
+                        profileButton("Keep", action: onCancelRemoval)
+                    }
                 }
             }
         }
@@ -112,10 +128,26 @@ struct TunnelDashboardView: View {
     }
 
     private func profileButton(_ title: String, action: @escaping () -> Void) -> some View {
-        Button(title, action: action)
-            .font(.system(size: bodySize))
-            .buttonStyle(.bordered)
-            .frame(minHeight: Guardian.Metrics.minimumHitSize)
+        Button {
+            action()
+        } label: {
+            Text(title)
+                .font(.system(size: bodySize))
+                .frame(maxWidth: .infinity, minHeight: Guardian.Metrics.minimumHitSize)
+        }
+        .buttonStyle(.bordered)
+    }
+
+    private func destructiveButton(_ title: String, action: @escaping () -> Void) -> some View {
+        Button {
+            action()
+        } label: {
+            Text(title)
+                .font(.system(size: bodySize, weight: .medium))
+                .frame(maxWidth: .infinity, minHeight: Guardian.Metrics.minimumHitSize)
+        }
+        .buttonStyle(.borderedProminent)
+        .tint(.red)
     }
 
     private func detailsCard(_ details: TunnelDashboardModel.Details) -> some View {

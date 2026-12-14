@@ -17,6 +17,14 @@
   without including the header that defines them, which fails under current
   SDKs ("declaration of 'u_int32_t' must be imported from module
   '_DarwinFoundation1.unsigned_types...'"). See ADR-0002.
+- `Sources/WireGuardKitGo/Makefile`: added
+  `GOOS_iphonesimulator := ios` and made the per-architecture archives
+  depend on the `Makefile` itself. Without the mapping a simulator build
+  left `GOOS` empty, Go fell back to `darwin`, and the tunnel extension
+  failed to link against the simulator SDK
+  (`_darwin_arm_init_thread_exception_port` undefined); without the
+  dependency, a changed Makefile would not rebuild the stale archive.
+  See ADR-0004.
 
 Everything else is byte-identical to the upstream revision. The Go bridge is
 not built by this manifest: `scripts/build-wireguard-go-bridge.sh` runs the
@@ -24,4 +32,4 @@ vendored `Makefile` from Xcode script phases and produces `libwg-go.a`, which
 the `WireGuardKitGo` module links through its `link "wg-go"` directive.
 
 To refresh the vendored copy, repeat the `git archive` extraction at a new
-revision, reapply the documented patch, and update this file and ADR-0002.
+revision, reapply the documented patches, and update this file and the ADRs.
