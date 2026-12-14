@@ -112,6 +112,17 @@ class BuildWireGuardGoBridgeTests(unittest.TestCase):
         self.assertIn("Go", result.stderr)
         self.assert_make_not_called()
 
+    def test_an_empty_bin_dir_does_not_fall_back_to_the_go_on_path(self):
+        other = os.path.join(self.tmp, "other")
+        os.makedirs(other)
+        self.write_executable(os.path.join(other, "go"), OTHER_GO_STUB)
+        self.env["PATH"] = other + os.pathsep + self.bin + os.pathsep + "/usr/bin" + os.pathsep + "/bin"
+        self.env["GO_BIN_DIR"] = os.path.join(self.tmp, "empty")
+        result = self.run_script()
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("GO_BIN_DIR", result.stderr)
+        self.assert_make_not_called()
+
     def test_prefers_the_requested_go_over_the_one_on_path(self):
         other = os.path.join(self.tmp, "other")
         os.makedirs(other)

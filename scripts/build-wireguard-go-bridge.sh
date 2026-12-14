@@ -11,7 +11,8 @@ for setting in BUILD_DIR CONFIGURATION_BUILD_DIR CONFIGURATION_TEMP_DIR SDKROOT;
     fi
 done
 
-# GO_BIN_DIR selects the toolchain explicitly. Otherwise prefer the Go version
+# GO_BIN_DIR selects the only toolchain consulted: falling back to PATH could
+# build with another Go than the one asked for. Otherwise prefer the Go version
 # pinned in mise.toml, which Xcode may not have on PATH, before falling back to PATH.
 root=${SRCROOT:-$(cd "$(dirname "$0")/.." && pwd)}
 mise_bin=$(command -v mise || true)
@@ -19,6 +20,10 @@ mise_bin=$(command -v mise || true)
     if [ -x "$candidate" ]; then mise_bin=$candidate; break; fi
 done
 if [ -n "${GO_BIN_DIR:-}" ]; then
+    if [ ! -x "$GO_BIN_DIR/go" ]; then
+        echo "error: no Go in GO_BIN_DIR ($GO_BIN_DIR). Point it at a directory that holds go, or unset it." >&2
+        exit 1
+    fi
     PATH="$GO_BIN_DIR:$PATH"
 elif [ -n "$mise_bin" ]; then
     if go_dir=$(cd "$root" && "$mise_bin" exec -- sh -c 'command -v go' 2>/dev/null); then
