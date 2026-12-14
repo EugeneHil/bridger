@@ -1,7 +1,9 @@
 import SwiftUI
 
 /// The confirmation before anything is saved: the proposed name and the
-/// endpoint, routes and DNS parsed from the file. Cancel discards the import.
+/// endpoint, routes and DNS parsed from the file. Cancel discards the
+/// import; confirming is the keyboard's default action. Text follows the
+/// user's content size, starting at the Guardian reference sizes.
 struct ImportPreviewView: View {
     @Binding var displayName: String
     let details: TunnelDashboardModel.Details
@@ -11,6 +13,9 @@ struct ImportPreviewView: View {
     let onConfirm: () -> Void
     let onCancel: () -> Void
 
+    @ScaledMetric(relativeTo: .body) private var titleSize = Guardian.Metrics.titleSize
+    @ScaledMetric(relativeTo: .body) private var bodySize = Guardian.Metrics.bodySize
+
     private var isBlank: Bool {
         displayName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
@@ -18,9 +23,9 @@ struct ImportPreviewView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: Guardian.Metrics.cardPadding) {
             Text(isReplacing ? "Replace the tunnel?" : "Add this tunnel?")
-                .font(.system(size: Guardian.Metrics.titleSize, weight: .semibold))
+                .font(.system(size: titleSize, weight: .semibold))
             TextField("Name", text: $displayName)
-                .font(.system(size: Guardian.Metrics.bodySize))
+                .font(.system(size: bodySize))
                 .textFieldStyle(.roundedBorder)
                 .accessibilityLabel("Tunnel name")
             TunnelDetailRows(details: details)
@@ -38,10 +43,11 @@ struct ImportPreviewView: View {
                 Button(isSaving ? "Saving…" : isReplacing ? "Replace" : "Add tunnel", action: onConfirm)
                     .buttonStyle(.borderedProminent)
                     .tint(Guardian.Palette.accent)
+                    .keyboardShortcut(.defaultAction)
                     .disabled(isSaving || isBlank)
                     .frame(minHeight: Guardian.Metrics.minimumHitSize)
             }
-            .font(.system(size: Guardian.Metrics.bodySize, weight: .medium))
+            .font(.system(size: bodySize, weight: .medium))
         }
         .padding(Guardian.Metrics.cardPadding)
         .frame(width: Guardian.Metrics.previewWidth)

@@ -13,6 +13,12 @@ struct TunnelDashboardView: View {
     var onReplace: () -> Void = {}
     var onRemove: () -> Void = {}
 
+    // Text follows the user's content size, starting at the Guardian
+    // reference sizes.
+    @ScaledMetric(relativeTo: .caption) private var captionSize = Guardian.Metrics.captionSize
+    @ScaledMetric(relativeTo: .body) private var titleSize = Guardian.Metrics.titleSize
+    @ScaledMetric(relativeTo: .body) private var bodySize = Guardian.Metrics.bodySize
+
     var body: some View {
         #if os(macOS)
             GeometryReader { proxy in
@@ -57,7 +63,7 @@ struct TunnelDashboardView: View {
         VStack(alignment: .leading, spacing: Guardian.Metrics.cardPadding) {
             HStack(spacing: Guardian.Metrics.cardPadding / 2) {
                 Text(model.badgeIsOn ? "ON" : "OFF")
-                    .font(.system(size: Guardian.Metrics.captionSize, weight: .semibold))
+                    .font(.system(size: captionSize, weight: .semibold))
                     .padding(.horizontal, Guardian.Metrics.buttonRadius)
                     .padding(.vertical, 2)
                     .background(
@@ -67,23 +73,23 @@ struct TunnelDashboardView: View {
                     .accessibilityLabel("VPN status")
                     .accessibilityValue(model.badgeIsOn ? "On" : "Off")
                 Text(model.statusText)
-                    .font(.system(size: Guardian.Metrics.titleSize, weight: .semibold))
+                    .font(.system(size: titleSize, weight: .semibold))
             }
             if let failure = model.failureMessage {
                 Text(failure)
-                    .font(.system(size: Guardian.Metrics.captionSize))
+                    .font(.system(size: captionSize))
                     .foregroundStyle(.secondary)
                     .accessibilityLabel("Tunnel failure")
                     .accessibilityValue(failure)
             }
             if let handshake = model.handshakeLine {
                 Text(handshake)
-                    .font(.system(size: Guardian.Metrics.captionSize))
+                    .font(.system(size: captionSize))
                     .foregroundStyle(.secondary)
             }
             Button(action: action) {
                 Text(model.actionTitle)
-                    .font(.system(size: Guardian.Metrics.bodySize, weight: .medium))
+                    .font(.system(size: bodySize, weight: .medium))
                     .frame(maxWidth: .infinity, minHeight: Guardian.Metrics.minimumHitSize)
             }
             .buttonStyle(.borderedProminent)
@@ -107,7 +113,7 @@ struct TunnelDashboardView: View {
 
     private func profileButton(_ title: String, action: @escaping () -> Void) -> some View {
         Button(title, action: action)
-            .font(.system(size: Guardian.Metrics.bodySize))
+            .font(.system(size: bodySize))
             .buttonStyle(.bordered)
             .frame(minHeight: Guardian.Metrics.minimumHitSize)
     }
