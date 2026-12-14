@@ -10,11 +10,26 @@ Bridger is a native WireGuard client for iPhone and Mac in the Guardian family. 
 
 1. Read [AGENTS.md](AGENTS.md). Branch from the latest develop for the next unchecked task.
 2. Install pre-commit with your package manager and run `pre-commit install` in this checkout. Install the pinned Tuist version with `mise install` on the build Mac.
-3. Run the repository checks below. Native schemes, build scripts and device signing are the first implementation milestone.
+3. Run the repository checks below. On a Mac, also run the native build and quality checks.
 4. Open a draft PR targeting develop. Release via a develop-to-main PR and a semantic version tag.
 
     python3 -I -B -m unittest discover -s tooling/claude
     python3 -I -B -m unittest discover -s scripts
+
+## Native checks on a Mac
+
+Install Xcode, mise, SwiftLint and SwiftFormat. Run these commands from the repository root:
+
+```sh
+mise install
+bash scripts/build.sh
+bash scripts/lint.sh
+bash scripts/coverage.sh
+```
+
+The build script generates the project with the pinned Tuist version and builds the `Bridger-iOS` and `Bridger-macOS` schemes with signing disabled. Coverage runs the hostless `BridgerTests` scheme on macOS, retains the result bundle and JSON report under `build/`, and enforces 80% line coverage for application logic. The current hosts show the unconfigured state. WireGuard integration and signed-device validation are tracked in the implementation plan.
+
+To run these unsigned checks manually, use **Actions → ci → Run workflow** and select a branch that contains the dispatch trigger.
 
 ## Engineering baseline
 
