@@ -181,8 +181,17 @@ actor TunnelController {
     private func applySystemStatus(_ status: TunnelSystemStatus) async {
         switch status {
         case .inactive:
-            snapshot.connection = .disconnected
-            snapshot.handshake = .unavailable
+            if snapshot.connection == .connecting {
+                // The start attempt never came up: surface it instead of
+                // silently returning to the connect button.
+                snapshot.connection = .disconnected
+                snapshot.failure = .startFailed
+            } else {
+                // An external disconnect or a stop settles here; an already
+                // disconnected tunnel keeps its failure.
+                snapshot.connection = .disconnected
+                snapshot.handshake = .unavailable
+            }
         case .active:
             snapshot.connection = .connected
             snapshot.handshake = .unavailable

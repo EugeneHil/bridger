@@ -161,6 +161,33 @@ final class TunnelControllerTests: XCTestCase {
         XCTAssertNil(snapshot.failure, "an external disconnect is not an error")
     }
 
+    func testASettledInactiveWhileConnectingBecomesAStartFailure() async {
+        system.configured = true
+        await controller.refresh()
+
+        await controller.connect()
+        await system.emit(.inactive)
+
+        let snapshot = await controller.waitForConnection(.disconnected)
+        XCTAssertEqual(snapshot.failure, .startFailed, "a start that never came up must be visible")
+    }
+
+    func testAnInactiveStatusWhileDisconnectedRaisesNothingAndKeepsTheFailure() async {
+        system.configured = true
+        provider.startError = TunnelControllerError.permissionDenied
+        await controller.refresh()
+
+        await controller.connect()
+        let denied = await controller.snapshot
+        XCTAssertEqual(denied.failure, .permissionDenied)
+
+        await system.emit(.inactive)
+
+        let snapshot = await controller.snapshot
+        XCTAssertEqual(snapshot.connection, .disconnected)
+        XCTAssertEqual(snapshot.failure, .permissionDenied, "a settled status must not overwrite the failure")
+    }
+
     // MARK: - Presentation
 
     func testEverySnapshotChangeIsPublishedInOrder() async {
