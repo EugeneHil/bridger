@@ -1,9 +1,21 @@
 #!/usr/bin/env bash
-# Runs the UI tests in the iOS Simulator: boots one available iPhone,
-# runs the BridgerUITests scheme, and shuts the simulator down. Not called
-# by CI; a simulator run closes no device checkbox in the plan.
+# Runs the UI tests: the iOS suite on one available iPhone simulator by
+# default, the macOS suite on the host with --macos. Not called by CI; a
+# simulator run closes no device checkbox in the plan.
 set -euo pipefail
 cd "$(dirname "$0")/.."
+
+if [ "${1:-}" = "--macos" ]; then
+    echo "UI tests on macOS host"
+    mise exec -- tuist generate --no-open
+    # No signing overrides here: the runner needs its Automation
+    # entitlements preserved, and the Debug default (Sign to Run Locally)
+    # keeps them while staying certificate-free.
+    xcodebuild test -project Bridger.xcodeproj -scheme BridgerUITestsMac \
+        -configuration Debug -destination 'platform=macOS' \
+        -derivedDataPath build/uitests-macos
+    exit 0
+fi
 
 # Pick one available iPhone by UDID: a name-only destination means the
 # latest runtime, and the named device may exist only on an older one.

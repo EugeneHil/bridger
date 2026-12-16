@@ -16,7 +16,32 @@ struct BridgerApp: App {
 
     var body: some Scene {
         WindowGroup("Bridger") {
-            BridgerRootView(model: model)
+            #if DEBUG
+                pinnedAppearance
+            #else
+                BridgerRootView(model: model)
+            #endif
         }
     }
+
+    #if DEBUG
+        /// A UI test may pin the environment color scheme: an iOS UI test
+        /// runner cannot switch the simulator appearance, and the pinned
+        /// scheme still renders the app's own colors in both appearances.
+        @ViewBuilder
+        private var pinnedAppearance: some View {
+            if let scheme = BridgerApp.schemeIfRequested() {
+                BridgerRootView(model: model)
+                    .environment(\.colorScheme, scheme)
+            } else {
+                BridgerRootView(model: model)
+            }
+        }
+
+        private static func schemeIfRequested() -> ColorScheme? {
+            guard let name = UITestFixtures.appearanceIfRequested() else { return nil }
+            precondition(name == "dark" || name == "light", "unknown UITestAppearance \(name)")
+            return name == "dark" ? .dark : .light
+        }
+    #endif
 }
