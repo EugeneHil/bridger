@@ -25,9 +25,10 @@ mise install
 bash scripts/build.sh
 bash scripts/lint.sh
 bash scripts/coverage.sh
+bash scripts/ui_tests.sh
 ```
 
-The build script generates the project with the pinned Tuist version and builds the `Bridger-iOS` and `Bridger-macOS` schemes with signing disabled. Coverage runs the hostless `BridgerTests` scheme on macOS, retains the result bundle and JSON report under `build/`, and enforces 80% line coverage for application logic. The current hosts show the unconfigured state. WireGuard integration and signed-device validation are tracked in the implementation plan.
+The build script generates the project with the pinned Tuist version and builds the `Bridger-iOS` and `Bridger-macOS` schemes with signing disabled. Coverage runs the hostless `BridgerTests` scheme on macOS, retains the result bundle and JSON report under `build/`, and enforces 80% line coverage for application logic. CI also runs the iPhone simulator UI tests (`scripts/ui_tests.sh`) in a `macos-ui-tests` job and keeps the result bundle as an artifact when the job fails. The current hosts show the unconfigured state. WireGuard integration and signed-device validation are tracked in the implementation plan.
 
 To run these unsigned checks manually, use **Actions → ci → Run workflow** and select a branch that contains the dispatch trigger.
 
