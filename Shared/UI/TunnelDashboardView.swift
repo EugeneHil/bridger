@@ -34,6 +34,9 @@ struct TunnelDashboardView: View {
                     ScrollView { columns }
                 }
             }
+            // The geometry container is otherwise an unlabeled AX group,
+            // which the audit reads as having no description.
+            .accessibilityLabel("Bridger dashboard")
             .padding()
         #else
             ScrollView {
@@ -46,10 +49,17 @@ struct TunnelDashboardView: View {
     @ViewBuilder
     private var columns: some View {
         #if os(macOS)
+            // macOS turns the plain card containers into unlabeled AX
+            // groups, which the audit reads as having no description; name
+            // them and keep their children exposed.
             statusCard
+                .accessibilityElement(children: .contain)
+                .accessibilityLabel("Tunnel status")
                 .frame(maxWidth: .infinity, alignment: .topLeading)
             if let details = model.details {
                 detailsCard(details)
+                    .accessibilityElement(children: .contain)
+                    .accessibilityLabel("Tunnel details")
                     .frame(maxWidth: .infinity, alignment: .topLeading)
             }
         #else
@@ -78,22 +88,29 @@ struct TunnelDashboardView: View {
                     .accessibilityValue(model.badgeIsOn ? "On" : "Off")
                 Text(model.statusText)
                     .font(.system(size: titleSize, weight: .semibold))
+                    // macOS exposes plain text through the value alone, and
+                    // the audit reads a value-only element as having no
+                    // description; the explicit label gives both platforms
+                    // the same reading.
+                    .accessibilityLabel(model.statusText)
             }
             if let failure = model.failureMessage {
                 Text(failure)
                     .font(.system(size: captionSize))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.primary.opacity(0.75))
                     .accessibilityLabel("Tunnel failure")
                     .accessibilityValue(failure)
             }
             if let handshake = model.handshakeLine {
                 Text(handshake)
                     .font(.system(size: captionSize))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.primary.opacity(0.75))
+                    .accessibilityLabel(handshake)
             }
             Button(action: action) {
                 Text(model.actionTitle)
                     .font(.system(size: bodySize, weight: .medium))
+                    .foregroundStyle(.black)
                     .frame(maxWidth: .infinity, minHeight: Guardian.Metrics.minimumHitSize)
             }
             .buttonStyle(.borderedProminent)
@@ -133,6 +150,9 @@ struct TunnelDashboardView: View {
         } label: {
             Text(title)
                 .font(.system(size: bodySize))
+                // Black on the tinted fill, like the badges: the default
+                // accent label fails the contrast audit on the gray fill.
+                .foregroundStyle(.black)
                 .frame(maxWidth: .infinity, minHeight: Guardian.Metrics.minimumHitSize)
         }
         .buttonStyle(.bordered)
@@ -144,6 +164,9 @@ struct TunnelDashboardView: View {
         } label: {
             Text(title)
                 .font(.system(size: bodySize, weight: .medium))
+                // Black on red, like the badges: white fails the contrast
+                // audit on the system red fill.
+                .foregroundStyle(.black)
                 .frame(maxWidth: .infinity, minHeight: Guardian.Metrics.minimumHitSize)
         }
         .buttonStyle(.borderedProminent)
