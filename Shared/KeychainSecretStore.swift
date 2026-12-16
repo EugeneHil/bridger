@@ -66,6 +66,19 @@ struct KeychainSecretStore: ProfileSecretStoring {
     let client: any KeychainClient
     /// nil uses the process's default access group, as unsigned builds do.
     let accessGroup: String?
+    /// The service string every read and delete is scoped to; it must match
+    /// the service items were saved under.
+    let service: String
+
+    init(
+        client: any KeychainClient,
+        accessGroup: String?,
+        service: String = ProfileStore.defaultService
+    ) {
+        self.client = client
+        self.accessGroup = accessGroup
+        self.service = service
+    }
 
     /// The access group shared by the host and its tunnel extension, or nil
     /// when the bundle carries no application identifier prefix.
@@ -86,6 +99,7 @@ struct KeychainSecretStore: ProfileSecretStoring {
         if let accessGroup {
             attributes[kSecAttrAccessGroup as String] = accessGroup
         }
+        Self.addMacOSDataProtection(&attributes)
         let status = client.add(attributes)
         guard status == errSecSuccess else { throw KeychainSecretStoreError.saveFailed(status) }
         return Data(account.utf8)
@@ -95,7 +109,7 @@ struct KeychainSecretStore: ProfileSecretStoring {
     /// provider among them.
     func syncSecret(for reference: Data) -> Data? {
         Self.account(for: reference).flatMap { account in
-            client.data(matching: Self.itemQuery(account: account))
+            client.data(matching: Self.itemQuery(account: account, service: service))
         }
     }
 
@@ -105,7 +119,7 @@ struct KeychainSecretStore: ProfileSecretStoring {
 
     func delete(_ reference: Data) async {
         guard let account = Self.account(for: reference) else { return }
-        _ = client.delete(Self.itemQuery(account: account))
+        _ = client.delete(Self.itemQuery(account: account, service: service))
     }
 
     func references(ownedBy service: String) async -> [OwnedSecretReference] {
@@ -122,6 +136,15 @@ struct KeychainSecretStore: ProfileSecretStoring {
         }
     }
 
+    /// macOS keeps the data-protection keychain behind an opt-in key;
+    /// without it the device-only accessibility class and the access group
+    /// do not behave the way they do on iOS. iOS ignores the key.
+    private static func addMacOSDataProtection(_ attributes: inout [String: Any]) {
+        #if os(macOS)
+            attributes[kSecUseDataProtectionKeychain as String] = true
+        #endif
+    }
+
     /// The reference as the item's account; a reference that is not text is
     /// not one of ours.
     private static func account(for reference: Data) -> String? {
@@ -129,10 +152,13 @@ struct KeychainSecretStore: ProfileSecretStoring {
         return account
     }
 
-    private static func itemQuery(account: String) -> [String: Any] {
-        [
+    private static func itemQuery(account: String, service: String) -> [String: Any] {
+        var query: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
+            kSecAttrService as String: service,
             kSecAttrAccount as String: account,
         ]
+        addMacOSDataProtection(&query)
+        return query
     }
 }
