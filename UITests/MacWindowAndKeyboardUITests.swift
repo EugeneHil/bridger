@@ -88,10 +88,22 @@
         func testTheRemovalFlowCancelsFromTheKeyboardAlone() throws {
             let app = try openConfirmationFromTheKeyboard(.ready)
 
-            // Keep is the control after Confirm.
+            // Keep is the control after Confirm. Space landing on anything
+            // else must fail the test: a preview or a pending start means
+            // the focus order is wrong even though the assertions below
+            // would still hold.
             app.typeKey(.tab, modifierFlags: [])
             app.typeKey(.tab, modifierFlags: [])
             app.typeKey(.space, modifierFlags: [])
+
+            XCTAssertFalse(
+                app.staticTexts["Add this tunnel?"].exists,
+                "the space landed on Replace: the focus order is wrong"
+            )
+            XCTAssertFalse(
+                app.buttons["Connecting…"].exists,
+                "the space landed on Connect: the focus order is wrong"
+            )
 
             XCTAssertTrue(
                 app.buttons["Connect"].firstMatch.waitForExistence(timeout: waitTimeout),

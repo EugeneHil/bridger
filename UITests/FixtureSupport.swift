@@ -33,18 +33,15 @@ enum FixtureLaunch {
         return app
     }
 
-    /// The status text that proves the dashboard rendered. macOS SwiftUI
-    /// exposes plain text through `value`, so the match reads both.
+    /// The status text that proves the dashboard rendered. Both titles
+    /// carry explicit labels, so one predicate reads either and the
+    /// caller's wait covers both titles.
     static func statusElement(_ app: XCUIApplication) -> XCUIElement {
         let query = NSPredicate(
             format: "label == 'No tunnel configured' OR value == 'No tunnel configured'"
+                + " OR label == 'Office' OR value == 'Office'"
         )
-        let empty = app.staticTexts.matching(query).firstMatch
-        if empty.exists {
-            return empty
-        }
-        let seeded = NSPredicate(format: "label == 'Office' OR value == 'Office'")
-        return app.staticTexts.matching(seeded).firstMatch
+        return app.staticTexts.matching(query).firstMatch
     }
 
     /// The text a viewer reads from the element: the label when present,
@@ -73,19 +70,16 @@ enum FixtureLaunch {
     }
 }
 
-/// Switches the appearance the host renders in. iOS cannot switch a
-/// simulator appearance from inside a UI test runner (`Process` is
-/// unavailable there), so the iOS host honors a Debug-only launch
-/// argument that pins the environment color scheme; the macOS host takes
-/// the real system appearance argument.
+/// Switches the appearance the host renders in. Both hosts honor the
+/// Debug-only launch argument: the iOS host pins `preferredColorScheme`
+/// (an iOS UI test runner cannot switch the simulator appearance), and the
+/// macOS host pins the application appearance through its fixture
+/// delegate (the AppKit launch argument does not change the effective
+/// appearance of a running application).
 enum FixtureAppearance {
     /// The launch arguments that render the host in one appearance.
     static func arguments(_ appearance: String) -> [String] {
-        #if os(iOS)
-            ["-UITestAppearance", appearance]
-        #else
-            ["-AppleInterfaceStyle", appearance]
-        #endif
+        ["-UITestAppearance", appearance]
     }
 }
 
