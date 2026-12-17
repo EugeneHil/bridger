@@ -17,6 +17,11 @@ if [ "${1:-}" = "--macos" ]; then
     exit 0
 fi
 
+if [ $# -gt 0 ]; then
+    echo "error: unknown argument '$1' (supported: --macos)" >&2
+    exit 2
+fi
+
 # Pick one available iPhone by UDID: a name-only destination means the
 # latest runtime, and the named device may exist only on an older one.
 line=$(xcrun simctl list devices available | grep -E '^    iPhone .* \(.*\)' | head -1)
