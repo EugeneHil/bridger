@@ -5,6 +5,9 @@ import Security
 /// relies on: class, service, account, access group and data.
 final class FakeKeychain: KeychainClient, @unchecked Sendable {
     private var storedItems: [[String: Any]] = []
+    private var storedReadQueries: [[String: Any]] = []
+    private var storedAttributeQueries: [[String: Any]] = []
+    private var storedDeleteQueries: [[String: Any]] = []
     private let lock = NSLock()
 
     /// When set, every add fails with this status.
@@ -14,6 +17,25 @@ final class FakeKeychain: KeychainClient, @unchecked Sendable {
         lock.lock()
         defer { lock.unlock() }
         return storedItems
+    }
+
+    /// The queries the store sent through the read, list and delete paths.
+    var readQueries: [[String: Any]] {
+        lock.lock()
+        defer { lock.unlock() }
+        return storedReadQueries
+    }
+
+    var attributeQueries: [[String: Any]] {
+        lock.lock()
+        defer { lock.unlock() }
+        return storedAttributeQueries
+    }
+
+    var deleteQueries: [[String: Any]] {
+        lock.lock()
+        defer { lock.unlock() }
+        return storedDeleteQueries
     }
 
     func add(_ attributes: [String: Any]) -> OSStatus {
@@ -34,12 +56,14 @@ final class FakeKeychain: KeychainClient, @unchecked Sendable {
 
     func data(matching query: [String: Any]) -> Data? {
         lock.lock()
+        storedReadQueries.append(query)
         defer { lock.unlock() }
         return storedItems.first { Self.locates($0, in: query) }?[kSecValueData as String] as? Data
     }
 
     func attributes(matching query: [String: Any]) -> [[String: Any]]? {
         lock.lock()
+        storedAttributeQueries.append(query)
         defer { lock.unlock() }
         let matches = storedItems.filter { Self.locates($0, in: query) }
         return matches.isEmpty ? nil : matches.map { item in item.filter { $0.key != (kSecValueData as String) } }
@@ -47,6 +71,7 @@ final class FakeKeychain: KeychainClient, @unchecked Sendable {
 
     func delete(_ query: [String: Any]) -> OSStatus {
         lock.lock()
+        storedDeleteQueries.append(query)
         defer { lock.unlock() }
         let count = storedItems.count
         storedItems.removeAll { Self.locates($0, in: query) }
