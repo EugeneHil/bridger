@@ -150,9 +150,10 @@ struct TunnelDashboardView: View {
         } label: {
             Text(title)
                 .font(.system(size: bodySize))
-                // Black on the tinted fill, like the badges: the default
-                // accent label fails the contrast audit on the gray fill.
-                .foregroundStyle(.black)
+                // Primary reads as black on the light fill and white on the
+                // dark one; the default accent label fails the contrast
+                // audit on the gray fill in both appearances.
+                .foregroundStyle(.primary)
                 .frame(maxWidth: .infinity, minHeight: Guardian.Metrics.minimumHitSize)
         }
         .buttonStyle(.bordered)
