@@ -72,7 +72,7 @@ let project = Project(
                 "UILaunchScreen": [:],
             ]),
             sources: ["Apps/iOS/**", "Apps/Fixtures/**", "Shared/**", "System/**"],
-            resources: ["Resources/iOS/**"],
+            resources: ["Resources/iOS/**", "Resources/PrivacyInfo.xcprivacy"],
             dependencies: [.target(name: iOSExtension)],
             settings: iconSettings
         ),
@@ -85,7 +85,7 @@ let project = Project(
             deploymentTargets: macOSDeployment,
             infoPlist: .extendingDefault(with: ["CFBundleDisplayName": "Bridger"]),
             sources: ["Apps/macOS/**", "Apps/Fixtures/**", "Shared/**", "System/**"],
-            resources: ["Resources/macOS/**"],
+            resources: ["Resources/macOS/**", "Resources/PrivacyInfo.xcprivacy"],
             dependencies: [.target(name: macOSExtension)],
             settings: iconSettings
         ),
@@ -98,6 +98,7 @@ let project = Project(
             deploymentTargets: .iOS("15.0"),
             infoPlist: .extendingDefault(with: extensionInfoPlist),
             sources: extensionSources,
+            resources: ["Resources/PrivacyInfo.xcprivacy"],
             scripts: wireGuardBridgeScript,
             dependencies: [.package(product: "WireGuardKit")],
             settings: wireGuardLinkSettings
@@ -111,6 +112,7 @@ let project = Project(
             deploymentTargets: macOSDeployment,
             infoPlist: .extendingDefault(with: extensionInfoPlist),
             sources: extensionSources,
+            resources: ["Resources/PrivacyInfo.xcprivacy"],
             scripts: wireGuardBridgeScript,
             dependencies: [.package(product: "WireGuardKit")],
             settings: wireGuardLinkSettings

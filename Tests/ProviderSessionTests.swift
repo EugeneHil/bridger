@@ -152,6 +152,21 @@ final class ProviderSessionTests: XCTestCase {
         XCTAssertEqual(engine.stopCalls, 1)
     }
 
+    /// A second start delivery while the tunnel already runs must not build
+    /// a second engine or attach a second packet pump; the session answers
+    /// success because the tunnel is up.
+    func testASecondStartWhileRunningDoesNotBuildAnotherEngine() {
+        let session = makeSession()
+        start(session, configuration: savedConfiguration())
+        start(session, configuration: savedConfiguration())
+
+        XCTAssertEqual(completions.count, 2)
+        XCTAssertNil(completions.last ?? TunnelStartError.engineStartFailed as Error?)
+        XCTAssertEqual(makeEngineCalls, 1, "the running engine must not be replaced")
+        XCTAssertEqual(attachCalls, 1, "a second packet pump would duplicate every packet")
+        XCTAssertEqual(engine.startCalls, 1)
+    }
+
     // MARK: - Handshake replies
 
     func testTheHandshakeReplyParsesTheEngineDump() {

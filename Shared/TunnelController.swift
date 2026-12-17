@@ -111,6 +111,10 @@ actor TunnelController {
 
     private var hasProfile = false
     private var observing = false
+    /// True from the moment a connect asks the system until its completion
+    /// returns: while this holds, an observed `.inactive` is not a settled
+    /// answer about the attempt.
+    private var isStarting = false
 
     init(
         system: any TunnelSystemObserving,
@@ -142,12 +146,16 @@ actor TunnelController {
         guard hasProfile, snapshot.connection == .disconnected else { return }
         snapshot.failure = nil
         snapshot.connection = .connecting
+        isStarting = true
         do {
             try await provider.start()
+            isStarting = false
         } catch TunnelControllerError.permissionDenied {
+            isStarting = false
             snapshot.connection = .disconnected
             snapshot.failure = .permissionDenied
         } catch {
+            isStarting = false
             snapshot.connection = .disconnected
             snapshot.failure = .startFailed
         }
@@ -181,6 +189,12 @@ actor TunnelController {
     private func applySystemStatus(_ status: TunnelSystemStatus) async {
         switch status {
         case .inactive:
+            if isStarting {
+                // The start attempt is still in flight; its own completion
+                // reports the outcome, and a refresh that lands meanwhile
+                // must not declare it failed.
+                return
+            }
             if snapshot.connection == .connecting {
                 // The start attempt never came up: surface it instead of
                 // silently returning to the connect button.
