@@ -123,10 +123,12 @@ struct KeychainSecretStore: ProfileSecretStoring {
     }
 
     func references(ownedBy service: String) async -> [OwnedSecretReference] {
-        let matches = client.attributes(matching: [
+        var query: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: service,
-        ]) ?? []
+        ]
+        Self.addMacOSDataProtection(&query)
+        let matches = client.attributes(matching: query) ?? []
         return matches.compactMap { item in
             guard let account = item[kSecAttrAccount as String] as? String else { return nil }
             return OwnedSecretReference(

@@ -90,7 +90,8 @@ final class KeychainSecretStoreTests: XCTestCase {
     /// answer the read and vanish on the delete.
     func testReadsAndDeletesScopeToTheOwningService() async throws {
         let reference = try await store.save(payload, service: service)
-        let account = String(decoding: reference, as: UTF8.self)
+        let account = try String(data: reference, encoding: .utf8)
+            .unwrap("the reference is its account string")
         XCTAssertEqual(
             keychain.add([
                 kSecClass as String: kSecClassGenericPassword,
@@ -116,13 +117,20 @@ final class KeychainSecretStoreTests: XCTestCase {
 
     /// On macOS the data-protection keychain is opt-in; without it the
     /// device-only accessibility class and the access group do not behave
-    /// the way they do on iOS.
+    /// the way they do on iOS. Every query the store sends must opt in:
+    /// a single path left out would silently touch the file keychain.
     func testMacOSQueriesOptIntoTheDataProtectionKeychain() async throws {
         let reference = try await store.save(payload, service: service)
+        _ = await store.secret(for: reference)
+        _ = await store.references(ownedBy: service)
+        await store.delete(reference)
 
         #if os(macOS)
-            let item = try savedItem(reference)
-            XCTAssertEqual(item[kSecUseDataProtectionKeychain as String] as? Bool, true)
+            let queries = keychain.readQueries + keychain.attributeQueries + keychain.deleteQueries
+            XCTAssertFalse(queries.isEmpty, "every path must go through the client")
+            for query in queries {
+                XCTAssertEqual(query[kSecUseDataProtectionKeychain as String] as? Bool, true)
+            }
         #else
             _ = reference
         #endif
