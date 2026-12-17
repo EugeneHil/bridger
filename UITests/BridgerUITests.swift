@@ -3,6 +3,11 @@ import XCTest
 /// Drives the dashboard through the app's Debug fixture mode: each launch
 /// argument selects a deterministic scenario over in-memory fakes, so no
 /// signed tunnel is needed. A simulator run closes no device checkbox.
+///
+/// Every value an assert reads is bound to a local first: the assert
+/// arguments are autoclosures, and the runner's older compiler refuses
+/// main-actor-isolated accesses inside them even though the local
+/// toolchain accepts the same lines.
 final class BridgerUITests: XCTestCase {
     override func setUpWithError() throws {
         continueAfterFailure = false
@@ -13,19 +18,27 @@ final class BridgerUITests: XCTestCase {
     func testEmptyOffersTheImportActionWithoutProfileEdits() {
         let app = launch(.empty)
 
-        XCTAssertEqual(app.buttons["Add a tunnel"].firstMatch.label, "Add a tunnel")
-        XCTAssertEqual(statusText(app), "No tunnel configured")
-        XCTAssertFalse(app.buttons["Replace…"].exists, "nothing to replace yet")
-        XCTAssertFalse(app.buttons["Remove…"].exists, "nothing to remove yet")
+        let addButtonLabel = app.buttons["Add a tunnel"].firstMatch.label
+        XCTAssertEqual(addButtonLabel, "Add a tunnel")
+        let status = statusText(app)
+        XCTAssertEqual(status, "No tunnel configured")
+        let replaceExists = app.buttons["Replace…"].exists
+        XCTAssertFalse(replaceExists, "nothing to replace yet")
+        let removeExists = app.buttons["Remove…"].exists
+        XCTAssertFalse(removeExists, "nothing to remove yet")
     }
 
     func testReadyShowsConnectWithTheProfileEdits() {
         let app = launch(.ready)
 
-        XCTAssertEqual(app.buttons["Connect"].firstMatch.label, "Connect")
-        XCTAssertEqual(statusText(app), "Office")
-        XCTAssertTrue(app.buttons["Replace…"].exists)
-        XCTAssertTrue(app.buttons["Remove…"].exists)
+        let connectLabel = app.buttons["Connect"].firstMatch.label
+        XCTAssertEqual(connectLabel, "Connect")
+        let status = statusText(app)
+        XCTAssertEqual(status, "Office")
+        let replaceExists = app.buttons["Replace…"].exists
+        XCTAssertTrue(replaceExists)
+        let removeExists = app.buttons["Remove…"].exists
+        XCTAssertTrue(removeExists)
     }
 
     func testConnectingLabelsThePendingAction() {
@@ -37,25 +50,34 @@ final class BridgerUITests: XCTestCase {
         app.buttons["Connect"].firstMatch.tap()
 
         let connecting = app.buttons["Connecting…"].firstMatch
-        XCTAssertTrue(connecting.waitForExistence(timeout: waitTimeout))
-        XCTAssertFalse(connecting.isEnabled, "a pending action suppresses duplicate requests")
-        XCTAssertFalse(app.buttons["Replace…"].exists, "a connecting tunnel cannot be edited")
+        let connectingAppeared = connecting.waitForExistence(timeout: waitTimeout)
+        XCTAssertTrue(connectingAppeared)
+        let connectingEnabled = connecting.isEnabled
+        XCTAssertFalse(connectingEnabled, "a pending action suppresses duplicate requests")
+        let replaceExists = app.buttons["Replace…"].exists
+        XCTAssertFalse(replaceExists, "a connecting tunnel cannot be edited")
     }
 
     func testConnectedShowsTheBadgeTheHandshakeAndTheDisconnectAction() {
         let app = launch(.connectedRecent)
 
-        XCTAssertTrue(app.buttons["Disconnect"].waitForExistence(timeout: waitTimeout))
-        XCTAssertEqual(statusValue(app), "On", "the badge must read ON while connected")
-        XCTAssertEqual(handshakeLine(app), "Last handshake 0 min ago")
-        XCTAssertFalse(app.buttons["Replace…"].exists, "a connected tunnel cannot be edited")
+        let disconnectAppeared = app.buttons["Disconnect"].waitForExistence(timeout: waitTimeout)
+        XCTAssertTrue(disconnectAppeared)
+        let badge = statusValue(app)
+        XCTAssertEqual(badge, "On", "the badge must read ON while connected")
+        let handshake = handshakeLine(app)
+        XCTAssertEqual(handshake, "Last handshake 0 min ago")
+        let replaceExists = app.buttons["Replace…"].exists
+        XCTAssertFalse(replaceExists, "a connected tunnel cannot be edited")
     }
 
     func testAStaleHandshakeSaysSo() {
         let app = launch(.connectedStale)
 
-        XCTAssertTrue(app.buttons["Disconnect"].waitForExistence(timeout: waitTimeout))
-        XCTAssertTrue(handshakeLine(app).contains("stale"), "an old handshake must read as stale")
+        let disconnectAppeared = app.buttons["Disconnect"].waitForExistence(timeout: waitTimeout)
+        XCTAssertTrue(disconnectAppeared)
+        let handshake = handshakeLine(app)
+        XCTAssertTrue(handshake.contains("stale"), "an old handshake must read as stale")
     }
 
     func testADeniedPermissionExplainsAndOffersARetry() {
@@ -63,9 +85,12 @@ final class BridgerUITests: XCTestCase {
 
         app.buttons["Connect"].firstMatch.tap()
         let failure = app.staticTexts["Tunnel failure"].firstMatch
-        XCTAssertTrue(failure.waitForExistence(timeout: waitTimeout))
-        XCTAssertEqual(failure.value as? String, "The system denied the VPN permission. Try again.")
-        XCTAssertTrue(app.buttons["Connect"].firstMatch.exists, "a denied attempt restores a usable action")
+        let failureAppeared = failure.waitForExistence(timeout: waitTimeout)
+        XCTAssertTrue(failureAppeared)
+        let failureValue = failure.value as? String
+        XCTAssertEqual(failureValue, "The system denied the VPN permission. Try again.")
+        let connectExists = app.buttons["Connect"].firstMatch.exists
+        XCTAssertTrue(connectExists, "a denied attempt restores a usable action")
     }
 
     // MARK: - Flows
@@ -74,37 +99,50 @@ final class BridgerUITests: XCTestCase {
         let app = launch(.empty)
 
         app.buttons["Add a tunnel"].firstMatch.tap()
-        XCTAssertTrue(app.textFields["Tunnel name"].waitForExistence(timeout: waitTimeout))
-        XCTAssertEqual(app.textFields["Tunnel name"].value as? String, "office")
-        XCTAssertTrue(app.staticTexts["Add this tunnel?"].exists)
+        let nameField = app.textFields["Tunnel name"]
+        let nameAppeared = nameField.waitForExistence(timeout: waitTimeout)
+        XCTAssertTrue(nameAppeared)
+        let nameValue = nameField.value as? String
+        XCTAssertEqual(nameValue, "office")
+        let previewExists = app.staticTexts["Add this tunnel?"].exists
+        XCTAssertTrue(previewExists)
 
         app.buttons["Cancel"].firstMatch.tap()
-        XCTAssertFalse(app.textFields["Tunnel name"].exists, "cancel discards the preview")
-        XCTAssertEqual(statusText(app), "No tunnel configured", "nothing was saved")
+        let nameDiscarded = nameField.exists
+        XCTAssertFalse(nameDiscarded, "cancel discards the preview")
+        let status = statusText(app)
+        XCTAssertEqual(status, "No tunnel configured", "nothing was saved")
     }
 
     func testRemovalConfirmsInPlaceAndEmptiesTheDashboard() {
         let app = launch(.ready)
 
         let remove = app.buttons["Remove…"].firstMatch
-        XCTAssertTrue(remove.waitForExistence(timeout: waitTimeout))
+        let removeAppeared = remove.waitForExistence(timeout: waitTimeout)
+        XCTAssertTrue(removeAppeared)
         // A coordinate tap: the accessibility tap path can deliver twice.
         remove.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
 
         // The confirmation replaces the profile buttons in place.
         let confirm = app.buttons["Confirm removal"].firstMatch
-        XCTAssertTrue(confirm.waitForExistence(timeout: waitTimeout), "removal must ask for confirmation")
+        let confirmAppeared = confirm.waitForExistence(timeout: waitTimeout)
+        XCTAssertTrue(confirmAppeared, "removal must ask for confirmation")
 
         app.buttons["Keep"].firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
-        XCTAssertEqual(statusText(app), "Office", "keeping keeps the profile")
+        let status = statusText(app)
+        XCTAssertEqual(status, "Office", "keeping keeps the profile")
 
-        XCTAssertTrue(app.buttons["Remove…"].firstMatch.waitForExistence(timeout: waitTimeout))
+        let removeReturned = app.buttons["Remove…"].firstMatch.waitForExistence(timeout: waitTimeout)
+        XCTAssertTrue(removeReturned)
         app.buttons["Remove…"].firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
         let confirmButton = app.buttons["Confirm removal"].firstMatch
-        XCTAssertTrue(confirmButton.waitForExistence(timeout: waitTimeout))
+        let confirmReturned = confirmButton.waitForExistence(timeout: waitTimeout)
+        XCTAssertTrue(confirmReturned)
         confirmButton.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
-        XCTAssertTrue(app.buttons["Add a tunnel"].waitForExistence(timeout: waitTimeout))
-        XCTAssertEqual(statusText(app), "No tunnel configured")
+        let addAppeared = app.buttons["Add a tunnel"].waitForExistence(timeout: waitTimeout)
+        XCTAssertTrue(addAppeared)
+        let emptyStatus = statusText(app)
+        XCTAssertEqual(emptyStatus, "No tunnel configured")
     }
 
     // MARK: - Accessibility
@@ -112,11 +150,15 @@ final class BridgerUITests: XCTestCase {
     func testLabelsAndValuesExposeTheState() {
         let app = launch(.connectedRecent)
 
-        XCTAssertEqual(statusValue(app), "On")
+        let badge = statusValue(app)
+        XCTAssertEqual(badge, "On")
         let endpoint = firstElement(withLabelContaining: "203.0.113.7:51820", in: app)
-        XCTAssertTrue(endpoint.exists, "the detail rows must expose their values")
-        XCTAssertTrue((endpoint.value as? String ?? endpoint.label).hasPrefix("203.0.113.7:51820"))
-        XCTAssertNotNil(app.staticTexts["VPN status"], "the badge must expose the VPN status label")
+        let endpointExists = endpoint.exists
+        XCTAssertTrue(endpointExists, "the detail rows must expose their values")
+        let endpointText = endpoint.value as? String ?? endpoint.label
+        XCTAssertTrue(endpointText.hasPrefix("203.0.113.7:51820"))
+        let badgeElement = app.staticTexts["VPN status"]
+        XCTAssertNotNil(badgeElement, "the badge must expose the VPN status label")
     }
 
     func testEveryControlMeetsTheMinimumHitArea() {
@@ -124,9 +166,11 @@ final class BridgerUITests: XCTestCase {
 
         for title in ["Connect", "Replace…", "Remove…"] {
             let button = app.buttons[title].firstMatch
-            XCTAssertTrue(button.waitForExistence(timeout: waitTimeout), title)
+            let appeared = button.waitForExistence(timeout: waitTimeout)
+            XCTAssertTrue(appeared, title)
+            let height = button.frame.height
             XCTAssertGreaterThanOrEqual(
-                button.frame.height, 44,
+                height, 44,
                 "\(title) must offer at least a 44 pt hit area"
             )
         }
@@ -139,10 +183,13 @@ final class BridgerUITests: XCTestCase {
 
         let accessible = launch(.ready, contentSize: "UICTContentSizeCategoryAccessibilityXXXL")
         let scaled = statusTextElement(accessible)
-        XCTAssertTrue(scaled.waitForExistence(timeout: waitTimeout))
-        XCTAssertGreaterThan(scaled.frame.height, regularHeight, "the text must grow at accessibility sizes")
+        let scaledAppeared = scaled.waitForExistence(timeout: waitTimeout)
+        XCTAssertTrue(scaledAppeared)
+        let scaledHeight = scaled.frame.height
+        XCTAssertGreaterThan(scaledHeight, regularHeight, "the text must grow at accessibility sizes")
+        let connectHittable = accessible.buttons["Connect"].firstMatch.isHittable
         XCTAssertTrue(
-            accessible.buttons["Connect"].firstMatch.isHittable,
+            connectHittable,
             "the primary action must stay reachable at accessibility sizes"
         )
     }
@@ -168,7 +215,8 @@ final class BridgerUITests: XCTestCase {
         }
         app.launch()
         // The dashboard has rendered once its status text exists.
-        XCTAssertTrue(statusTextElement(app).waitForExistence(timeout: waitTimeout), scenario.rawValue)
+        let statusAppeared = statusTextElement(app).waitForExistence(timeout: waitTimeout)
+        XCTAssertTrue(statusAppeared, scenario.rawValue)
         return app
     }
 
@@ -184,7 +232,8 @@ final class BridgerUITests: XCTestCase {
 
     private func statusText(_ app: XCUIApplication) -> String {
         let element = statusTextElement(app)
-        XCTAssertTrue(element.exists, "the status text must be on screen")
+        let exists = element.exists
+        XCTAssertTrue(exists, "the status text must be on screen")
         return element.label
     }
 
@@ -205,7 +254,8 @@ final class BridgerUITests: XCTestCase {
         let line = app.staticTexts.matching(
             NSPredicate(format: "label CONTAINS 'Last handshake'")
         ).firstMatch
-        XCTAssertTrue(line.waitForExistence(timeout: waitTimeout), "the handshake line must be on screen")
+        let appeared = line.waitForExistence(timeout: waitTimeout)
+        XCTAssertTrue(appeared, "the handshake line must be on screen")
         return line.label
     }
 }
