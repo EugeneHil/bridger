@@ -122,19 +122,23 @@ final class ProfileImportRobustnessTests: XCTestCase {
         }
     }
 
-    func testAnInlineCommentIsRejectedLikeWGQuickRejectsIt() {
+    /// wg-quick strips every line at the first hash, so a trailing comment
+    /// is accepted and the value keeps its clean form.
+    func testATrailingCommentIsStrippedLikeWGQuickDoes() throws {
         let text = validProfile().replacingOccurrences(
             of: "AllowedIPs = 0.0.0.0/0",
             with: "AllowedIPs = 0.0.0.0/0 # permitted networks"
         )
-        XCTAssertThrowsError(try ProfileImport.decode(text)) { error in
-            XCTAssertEqual(error as? ProfileImport.Failure, .invalidAddress("AllowedIPs"))
-        }
+        XCTAssertEqual(try ProfileImport.decode(text).peer.allowedIPs, ["0.0.0.0/0"])
     }
 
-    func testALoneSurrogateScalarIsRejectedWithoutTrapping() {
-        // A file with invalid UTF-8 decodes into lone surrogates; the ED A0
-        // 80 bytes are the UTF-8 form of U+D800.
+    func testReplacementCharactersFromInvalidUTF8AreRejectedWithoutTrapping() {
+        // Decoding invalid UTF-8 yields U+FFFD replacement characters (the
+        // ED A0 80 bytes here are the UTF-8 form of U+D800); the endpoint
+        // charset check must reject them without trapping. The replacement
+        // decoding is the point of this test, so the conversion rule is
+        // silenced for this one line.
+        // swiftlint:disable:next optional_data_string_conversion
         let lone = String(decoding: Data([0xED, 0xA0, 0x80]), as: UTF8.self)
         let text = validProfile().replacingOccurrences(of: "203.0.113.7", with: lone)
         XCTAssertThrowsError(try ProfileImport.decode(text)) { error in
@@ -147,7 +151,7 @@ final class ProfileImportRobustnessTests: XCTestCase {
     func testAnOversizedFileIsRejectedPromptly() {
         let oversized = "Address = " + String(repeating: "1", count: 100_000)
         var text = validProfile().replacingOccurrences(of: "Address = 10.7.0.2/32", with: oversized)
-        text += String(repeating: "\n# filler", count: 20_000)
+        text += String(repeating: "\n# filler", count: 20000)
 
         XCTAssertThrowsError(try ProfileImport.decode(text)) { error in
             XCTAssertEqual(error as? ProfileImport.Failure, .invalidAddress("Address"))
@@ -156,7 +160,7 @@ final class ProfileImportRobustnessTests: XCTestCase {
 
     func testManySectionsAreRejectedPromptly() {
         var text = validProfile()
-        text += String(repeating: "\n[Peer]\n", count: 5_000)
+        text += String(repeating: "\n[Peer]\n", count: 5000)
 
         XCTAssertThrowsError(try ProfileImport.decode(text)) { error in
             XCTAssertEqual(error as? ProfileImport.Failure, .multiplePeerSections)
@@ -204,45 +208,26 @@ final class ProfileImportRobustnessTests: XCTestCase {
 
     func testFailureMessagesNeverCarrySentinelValues() {
         let sentinels = ["SECRET*PRIVATE*7f4a", "SECRET*PSK*c91d", "SECRET*ENDPOINT*b0e2"]
-        let cases: [(String, ProfileImport.Failure)] = [
+        // One case per secret-bearing field: a valid profile with the
+        // field's line swapped for a sentinel-carrying one. PresharedKey is
+        // absent from a valid profile and joins its [Peer] section.
+        let cases: [(text: String, expected: ProfileImport.Failure)] = [
             (
-                [
-                    "[Interface]",
-                    "PrivateKey = \(sentinels[0])",
-                    "Address = 10.7.0.2/32",
-                    "",
-                    "[Peer]",
-                    "PublicKey = \(publicKey)",
-                    "AllowedIPs = 0.0.0.0/0",
-                    "Endpoint = 203.0.113.7:51820",
-                ].joined(separator: "\n"),
+                validProfile().replacingOccurrences(
+                    of: "PrivateKey = \(privateKey)",
+                    with: "PrivateKey = \(sentinels[0])"
+                ),
                 .invalidPrivateKey
             ),
             (
-                [
-                    "[Interface]",
-                    "PrivateKey = \(privateKey)",
-                    "Address = 10.7.0.2/32",
-                    "",
-                    "[Peer]",
-                    "PublicKey = \(publicKey)",
-                    "PresharedKey = \(sentinels[1])",
-                    "AllowedIPs = 0.0.0.0/0",
-                    "Endpoint = 203.0.113.7:51820",
-                ].joined(separator: "\n"),
+                validProfile() + "\nPresharedKey = \(sentinels[1])",
                 .invalidPresharedKey
             ),
             (
-                [
-                    "[Interface]",
-                    "PrivateKey = \(privateKey)",
-                    "Address = 10.7.0.2/32",
-                    "",
-                    "[Peer]",
-                    "PublicKey = \(publicKey)",
-                    "AllowedIPs = 0.0.0.0/0",
-                    "Endpoint = \(sentinels[2]):51820",
-                ].joined(separator: "\n"),
+                validProfile().replacingOccurrences(
+                    of: "Endpoint = 203.0.113.7:51820",
+                    with: "Endpoint = \(sentinels[2]):51820"
+                ),
                 .invalidEndpoint
             ),
         ]

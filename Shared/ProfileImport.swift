@@ -3,9 +3,11 @@ import Network
 
 /// Decodes a wg-quick profile into display metadata for the import preview.
 /// Errors are actionable and never quote secret values. The accepted grammar
-/// follows wg-quick: `#` comment lines, `[Interface]` and `[Peer]` sections,
-/// `Key = Value` pairs where the last value for a repeated key wins, and
-/// address fields that accept omitted prefixes at their family maximum.
+/// follows wg-quick: lines strip at the first `#`, `[Interface]` and
+/// `[Peer]` sections, `Key = Value` pairs where the last value for a
+/// repeated key wins, and address fields that accept omitted prefixes at
+/// their family maximum. One divergence: wg-quick accumulates repeated
+/// `Address` and `DNS` lines; this parser keeps the last value only.
 enum ProfileImport {
     struct PeerSummary: Equatable {
         let endpoint: String
@@ -150,7 +152,10 @@ enum ProfileImport {
             )
         )
     }
+}
 
+/// The parsing internals, kept out of the type body to stay readable.
+private extension ProfileImport {
     // MARK: - Parsing
 
     private struct Section {
@@ -195,8 +200,10 @@ enum ProfileImport {
         // which Swift reads as a single character.
         let lines = text.hasPrefix("\u{FEFF}") ? text.dropFirst() : text[...]
         for rawLine in lines.split(omittingEmptySubsequences: false, whereSeparator: \.isNewline) {
-            let line = rawLine.trimmingCharacters(in: .whitespacesAndNewlines)
-            if line.isEmpty || line.hasPrefix("#") {
+            // wg-quick strips every line at the first hash, so a comment may
+            // also trail a value; what remains empty is skipped.
+            let line = rawLine.prefix(while: { $0 != "#" }).trimmingCharacters(in: .whitespacesAndNewlines)
+            if line.isEmpty {
                 continue
             }
             if line.hasPrefix("["), line.hasSuffix("]") {
@@ -252,7 +259,7 @@ enum ProfileImport {
     /// The spelled-out field name the messages use.
     private static func canonicalField(_ key: String) -> String {
         let known = ["PrivateKey", "Address", "DNS", "MTU", "ListenPort", "PublicKey", "PresharedKey",
-            "AllowedIPs", "Endpoint", "PersistentKeepalive"]
+                     "AllowedIPs", "Endpoint", "PersistentKeepalive"]
         return key.isEmpty ? key
             : (known.first { $0.lowercased() == key } ?? key)
     }
