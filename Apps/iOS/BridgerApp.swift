@@ -25,14 +25,15 @@ struct BridgerApp: App {
     }
 
     #if DEBUG
-        /// A UI test may pin the environment color scheme: an iOS UI test
-        /// runner cannot switch the simulator appearance, and the pinned
-        /// scheme still renders the app's own colors in both appearances.
+        /// A UI test may pin the preferred color scheme: an iOS UI test
+        /// runner cannot switch the simulator appearance, and
+        /// `preferredColorScheme` drives the system adaptive colors the way
+        /// the real appearance does.
         @ViewBuilder
         private var pinnedAppearance: some View {
             if let scheme = BridgerApp.schemeIfRequested() {
                 BridgerRootView(model: model)
-                    .environment(\.colorScheme, scheme)
+                    .preferredColorScheme(scheme)
             } else {
                 BridgerRootView(model: model)
             }

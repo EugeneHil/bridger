@@ -1,5 +1,8 @@
 #if DEBUG
     import Foundation
+    #if os(macOS)
+        import AppKit
+    #endif
 
     /// Deterministic in-memory graph for the UI tests: a launch argument
     /// picks the scenario and the fakes answer, so no signed tunnel is
@@ -69,9 +72,9 @@
         #endif
 
         /// The appearance name a UI test may request ("light" or "dark"),
-        /// or nil without the launch argument. The iOS host pins the
-        /// environment color scheme; the macOS host reads the argument in
-        /// its own way.
+        /// or nil without the launch argument. Both hosts honor it: the iOS
+        /// host through `preferredColorScheme`, the macOS host through the
+        /// application appearance.
         static func appearanceIfRequested() -> String? {
             let name = UserDefaults.standard.string(forKey: "UITestAppearance")
             if let name, name != "light", name != "dark" {
@@ -227,4 +230,19 @@
     private enum FixtureStubs: Error {
         case refused
     }
+
+    #if os(macOS)
+        /// Pins the application appearance a UI test requested. The view
+        /// level `preferredColorScheme` suppresses a macOS `WindowGroup`
+        /// window, so the pin goes through AppKit and colors the whole
+        /// application the way the system appearance would.
+        @MainActor
+        enum FixtureAppearancePinner {
+            static func applyIfRequested() {
+                guard let name = UITestFixtures.appearanceIfRequested() else { return }
+                precondition(name == "dark" || name == "light", "unknown UITestAppearance \(name)")
+                NSApplication.shared.appearance = NSAppearance(named: name == "dark" ? .darkAqua : .aqua)
+            }
+        }
+    #endif
 #endif
