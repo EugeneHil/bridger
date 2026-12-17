@@ -58,17 +58,8 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: jdx/mise-action@v5
-      # Pre-boot the simulator with the same first-iPhone rule the script
-      # uses, so the pick is deterministic and the run starts settled.
-      - name: Boot one iPhone simulator
-        run: |
-          udid=$(xcrun simctl list devices available | grep -E '^    iPhone .* \(.*\)' | head -1 | grep -oE '\([0-9A-F-]{36}\)' | tr -d '()')
-          if [ -z "$udid" ]; then
-            echo "no available iPhone simulator found" >&2
-            exit 1
-          fi
-          xcrun simctl boot "$udid"
-          xcrun simctl bootstatus "$udid" -b
+      # The script picks and boots one available iPhone itself and waits
+      # for the boot to settle, so CI and a local run share one rule.
       - run: bash scripts/ui_tests.sh
       - name: Upload the UI test results on failure
         if: failure()

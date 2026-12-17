@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Runs the UI tests in the iOS Simulator: boots one available iPhone,
-# runs the BridgerUITests scheme, and shuts the simulator down. Not called
-# by CI; a simulator run closes no device checkbox in the plan.
+# waits for the boot to settle, runs the BridgerUITests scheme, and shuts
+# the simulator down. Called by CI's macos-ui-tests job; a simulator run
+# still closes no device checkbox in the plan.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -17,6 +18,10 @@ fi
 echo "UI tests on simulator: $name ($udid)"
 
 xcrun simctl boot "$udid" 2>/dev/null || true
+# A just-booted device answers the first interactions flakily; bootstatus
+# blocks until the boot settles, and returns immediately on an already
+# booted device.
+xcrun simctl bootstatus "$udid" -b
 shutdown() {
     xcrun simctl shutdown "$udid" 2>/dev/null || true
 }
