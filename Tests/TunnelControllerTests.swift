@@ -217,6 +217,32 @@ final class TunnelControllerTests: XCTestCase {
         XCTAssertEqual(provider.handshakeRequests, 0, "a disconnected tunnel has no handshake to ask for")
     }
 
+    /// A foreground refresh that lands while a connect is still pending must
+    /// not declare the attempt failed; the pending direction survives until
+    /// the system settles it.
+    func testARefreshDuringAPendingConnectKeepsThePendingState() async {
+        system.configured = true
+        await controller.refresh()
+
+        provider.parkStart = true
+        let target: TunnelController = controller
+        let connecting = Task { await target.connect() }
+        _ = await controller.waitForConnection(.connecting)
+
+        await controller.refresh()
+        let refreshed = await controller.snapshot
+        XCTAssertEqual(refreshed.connection, .connecting, "the pending connect must survive a refresh")
+        XCTAssertNil(refreshed.failure, "a still-running start is not a failure")
+
+        provider.releaseParkedStart()
+        _ = await connecting.value
+        await system.emit(.active)
+
+        let settled = await controller.waitForConnection(.connected)
+        XCTAssertEqual(settled.connection, .connected)
+        XCTAssertNil(settled.failure)
+    }
+
     // MARK: - Handshake
 
     func testStaleAndRecentHandshakesAreDistinguishedAtThreeMinutes() {
@@ -290,11 +316,34 @@ private final class MockTunnelProvider: TunnelProviderControlling, @unchecked Se
     var handshakeReplies: [HandshakeInfo] = []
     var handshakeReply: HandshakeInfo = .none
     var startError: Error?
+    /// When set, `start` suspends until `releaseParkedStart` resumes it, so
+    /// a test can interleave actor work with an in-flight system call.
+    var parkStart = false
+
+    private var parkedStarts: [CheckedContinuation<Void, any Error>] = []
+    private let lock = NSLock()
 
     func start() async throws {
         startCalls += 1
+        if parkStart {
+            try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, any Error>) in
+                lock.lock()
+                parkedStarts.append(continuation)
+                lock.unlock()
+            }
+        }
         if let startError {
             throw startError
+        }
+    }
+
+    func releaseParkedStart() {
+        lock.lock()
+        let targets = parkedStarts
+        parkedStarts = []
+        lock.unlock()
+        for continuation in targets {
+            continuation.resume()
         }
     }
 

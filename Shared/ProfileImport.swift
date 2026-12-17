@@ -3,9 +3,11 @@ import Network
 
 /// Decodes a wg-quick profile into display metadata for the import preview.
 /// Errors are actionable and never quote secret values. The accepted grammar
-/// follows wg-quick: `#` comment lines, `[Interface]` and `[Peer]` sections,
-/// `Key = Value` pairs where the last value for a repeated key wins, and
-/// address fields that accept omitted prefixes at their family maximum.
+/// follows wg-quick: lines strip at the first `#`, `[Interface]` and
+/// `[Peer]` sections, `Key = Value` pairs where the last value for a
+/// repeated key wins, and address fields that accept omitted prefixes at
+/// their family maximum. One divergence: wg-quick accumulates repeated
+/// `Address` and `DNS` lines; this parser keeps the last value only.
 enum ProfileImport {
     struct PeerSummary: Equatable {
         let endpoint: String
@@ -75,10 +77,10 @@ enum ProfileImport {
         case invalidKeepalive
     }
 
-    private static let hooks: Set<String> = ["PreUp", "PreDown", "PostUp", "PostDown"]
-    private static let interfaceFields: Set<String> = ["PrivateKey", "Address", "DNS", "MTU", "ListenPort"]
+    private static let hooks: Set<String> = ["preup", "predown", "postup", "postdown"]
+    private static let interfaceFields: Set<String> = ["privatekey", "address", "dns", "mtu", "listenport"]
     private static let peerFields: Set<String> =
-        ["PublicKey", "PresharedKey", "AllowedIPs", "Endpoint", "PersistentKeepalive"]
+        ["publickey", "presharedkey", "allowedips", "endpoint", "persistentkeepalive"]
 
     /// Parses the profile text and returns what the user should confirm
     /// before anything is saved.
@@ -89,51 +91,51 @@ enum ProfileImport {
     /// Parses the whole profile under the same rules as the preview.
     static func decode(_ text: String) throws(Failure) -> Decoded {
         let sections = Self.parseSections(text)
-        guard let interface = sections.last(where: { $0.name == "Interface" }) else {
+        guard let interface = Self.mergedInterface(in: sections) else {
             throw sections.isEmpty ? Failure.empty : Failure.missingInterfaceSection
         }
 
-        let peers = sections.filter { $0.name == "Peer" }
+        let peers = sections.filter { $0.name == "peer" }
         guard let peer = peers.first else { throw Failure.missingPeerSection }
         guard peers.count == 1 else { throw Failure.multiplePeerSections }
 
         try Self.rejectUnsupported(in: interface, allowed: interfaceFields)
         try Self.rejectUnsupported(in: peer, allowed: peerFields)
 
-        let privateKeyValue = try Self.required("PrivateKey", in: interface)
+        let privateKeyValue = try Self.required("privatekey", in: interface)
         let privateKey = try Self.key(privateKeyValue, otherwise: Failure.invalidPrivateKey)
 
-        let addresses = try Self.list("Address", in: interface)
+        let addresses = try Self.list("address", in: interface)
             .map { value throws(Failure) -> String in
                 guard let parsed = Self.parseAddress(value) else { throw Failure.invalidAddress("Address") }
                 return parsed
             }
 
-        let dns = Self.optional("DNS", in: interface).map(Self.splitList) ?? [String]()
+        let dns = Self.optional("dns", in: interface).map(Self.splitList) ?? [String]()
         let dnsServers = try dns.map { server throws(Failure) -> String in
             guard let parsed = Self.parseIPAddress(server) else { throw Failure.invalidDNS }
             return parsed
         }
 
-        let mtu = try number("MTU", in: interface, failure: .invalidMTU)
-        let listenPort = try number("ListenPort", in: interface, failure: .invalidListenPort)
+        let mtu = try number("mtu", in: interface, failure: .invalidMTU)
+        let listenPort = try number("listenport", in: interface, failure: .invalidListenPort)
 
-        let publicKeyValue = try Self.required("PublicKey", in: peer)
+        let publicKeyValue = try Self.required("publickey", in: peer)
         let publicKey = try Self.key(publicKeyValue, otherwise: Failure.invalidPublicKey)
-        let presharedKey = try Self.optional("PresharedKey", in: peer)
+        let presharedKey = try Self.optional("presharedkey", in: peer)
             .map { value throws(Failure) -> Data in
                 try Self.key(value, otherwise: Failure.invalidPresharedKey)
             }
 
-        let allowedIPs = try Self.list("AllowedIPs", in: peer).map { value throws(Failure) -> String in
+        let allowedIPs = try Self.list("allowedips", in: peer).map { value throws(Failure) -> String in
             guard let parsed = Self.parseAddress(value) else { throw Failure.invalidAddress("AllowedIPs") }
             return parsed
         }
 
-        let endpointValue = try Self.required("Endpoint", in: peer)
+        let endpointValue = try Self.required("endpoint", in: peer)
         guard let endpoint = Self.parsedEndpoint(endpointValue) else { throw Failure.invalidEndpoint }
 
-        let keepalive = try Self.number("PersistentKeepalive", in: peer, failure: Failure.invalidKeepalive)
+        let keepalive = try Self.number("persistentkeepalive", in: peer, failure: Failure.invalidKeepalive)
 
         return Decoded(
             privateKey: privateKey,
@@ -150,16 +152,46 @@ enum ProfileImport {
             )
         )
     }
+}
 
+/// The parsing internals, kept out of the type body to stay readable.
+private extension ProfileImport {
     // MARK: - Parsing
 
     private struct Section {
+        /// The section name in lower case, the way wg-quick compares it.
         let name: String
+        /// Canonical lower-case keys, the way wg-quick matches them.
         private(set) var values = [String: String]()
+        /// The spelling each key was written with, for error messages.
+        private(set) var spellings = [String: String]()
 
         mutating func set(_ key: String, _ value: String) {
-            values[key] = value
+            let canonical = key.lowercased()
+            values[canonical] = value
+            spellings[canonical] = key
         }
+
+        /// Folds a repeated section into this one; the last value wins.
+        mutating func merge(_ other: Section) {
+            for (key, value) in other.values {
+                set(other.spellings[key] ?? key, value)
+            }
+        }
+    }
+
+    /// wg-quick treats repeated [Interface] sections as one merged section,
+    /// so every key in every section is validated together.
+    private static func mergedInterface(in sections: [Section]) -> Section? {
+        var merged: Section?
+        for section in sections where section.name == "interface" {
+            if merged == nil {
+                merged = section
+            } else {
+                merged?.merge(section)
+            }
+        }
+        return merged
     }
 
     private static func parseSections(_ text: String) -> [Section] {
@@ -168,12 +200,15 @@ enum ProfileImport {
         // which Swift reads as a single character.
         let lines = text.hasPrefix("\u{FEFF}") ? text.dropFirst() : text[...]
         for rawLine in lines.split(omittingEmptySubsequences: false, whereSeparator: \.isNewline) {
-            let line = rawLine.trimmingCharacters(in: .whitespacesAndNewlines)
-            if line.isEmpty || line.hasPrefix("#") {
+            // wg-quick strips every line at the first hash, so a comment may
+            // also trail a value; what remains empty is skipped.
+            let line = rawLine.prefix(while: { $0 != "#" }).trimmingCharacters(in: .whitespacesAndNewlines)
+            if line.isEmpty {
                 continue
             }
             if line.hasPrefix("["), line.hasSuffix("]") {
-                sections.append(Section(name: String(line.dropFirst().dropLast()).trimmingCharacters(in: .whitespaces)))
+                let name = String(line.dropFirst().dropLast()).trimmingCharacters(in: .whitespaces)
+                sections.append(Section(name: name.lowercased()))
                 continue
             }
             let parts = line.split(separator: "=", maxSplits: 1, omittingEmptySubsequences: false)
@@ -186,18 +221,19 @@ enum ProfileImport {
 
     private static func rejectUnsupported(in section: Section, allowed: Set<String>) throws(Failure) {
         for key in section.values.keys.sorted() {
+            let spelling = section.spellings[key] ?? key
             if hooks.contains(key) {
-                throw Failure.unsupportedHook(key)
+                throw Failure.unsupportedHook(spelling)
             }
             if !allowed.contains(key) {
-                throw Failure.unsupportedField(key)
+                throw Failure.unsupportedField(spelling)
             }
         }
     }
 
     private static func required(_ key: String, in section: Section) throws(Failure) -> String {
         guard let value = section.values[key]?.trimmingCharacters(in: .whitespaces), !value.isEmpty else {
-            throw Failure.missingField(key)
+            throw Failure.missingField(canonicalField(key))
         }
         return value
     }
@@ -220,6 +256,14 @@ enum ProfileImport {
         return value
     }
 
+    /// The spelled-out field name the messages use.
+    private static func canonicalField(_ key: String) -> String {
+        let known = ["PrivateKey", "Address", "DNS", "MTU", "ListenPort", "PublicKey", "PresharedKey",
+                     "AllowedIPs", "Endpoint", "PersistentKeepalive"]
+        return key.isEmpty ? key
+            : (known.first { $0.lowercased() == key } ?? key)
+    }
+
     /// Decodes a 32-byte base64 key.
     private static func key(_ value: String, otherwise failure: Failure) throws(Failure) -> Data {
         guard let data = Data(base64Encoded: value), data.count == 32 else { throw failure }
@@ -240,7 +284,10 @@ enum ProfileImport {
     }
 
     /// Accepts an IPv4 or IPv6 literal and returns its canonical form.
+    /// Longer input is not an address: the bounds reject oversized junk the
+    /// platform parsers may still accept.
     private static func parseIPAddress(_ value: String) -> String? {
+        guard value.count <= 64 else { return nil }
         if let ipv4 = IPv4Address(value) {
             return "\(ipv4)"
         }
