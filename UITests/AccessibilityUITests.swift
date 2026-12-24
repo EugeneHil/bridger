@@ -23,6 +23,7 @@ final class AccessibilityUITests: XCTestCase {
             [.empty, .ready, .connecting, .connectedRecent, .connectedStale, .denied]
     #endif
 
+    @MainActor
     func testAccessibilityAuditOnEveryAuditedState() throws {
         for scenario in Self.auditedStates {
             let app = FixtureLaunch.app(scenario)
@@ -33,6 +34,7 @@ final class AccessibilityUITests: XCTestCase {
 
     /// Runs the system audit. The handler filters exactly one finding the
     /// app cannot own, with its reason; everything else fails the test.
+    @MainActor
     private func runAudit(_ app: XCUIApplication) throws {
         #if os(iOS)
             guard #available(iOS 17.0, *) else {
@@ -98,6 +100,7 @@ final class AccessibilityUITests: XCTestCase {
     // MARK: - Dynamic Type (iOS)
 
     #if os(iOS)
+        @MainActor
         func testTheLargestTextSizeKeepsEveryStateUsable() {
             for scenario in [FixtureScenario.empty, .ready, .connectedRecent, .denied] {
                 let app = FixtureLaunch.app(
@@ -126,6 +129,7 @@ final class AccessibilityUITests: XCTestCase {
         /// Scrolls at most five pages until the element is on screen: at the
         /// largest sizes the details sit below the fold and a VoiceOver user
         /// scrolls to them the same way.
+        @MainActor
         private func hittableAfterScrolling(_ element: XCUIElement, app: XCUIApplication) -> Bool {
             var scrolls = 0
             while !element.isHittable, scrolls < 5 {
@@ -138,14 +142,17 @@ final class AccessibilityUITests: XCTestCase {
 
     // MARK: - Appearances and screenshots
 
+    @MainActor
     func testTheLightAppearanceRendersEveryState() throws {
         try everyState(in: "light")
     }
 
+    @MainActor
     func testTheDarkAppearanceRendersEveryState() throws {
         try everyState(in: "dark")
     }
 
+    @MainActor
     private func everyState(in appearance: String) throws {
         let arguments = FixtureAppearance.arguments(appearance)
         for scenario in [
@@ -186,6 +193,7 @@ final class AccessibilityUITests: XCTestCase {
     /// brightness of the app's own window sits near the top of the range in
     /// light and near the bottom in dark. Without this a silently ignored
     /// pin would pass every element assertion.
+    @MainActor
     private func assertRenderedAppearance(_ appearance: String, of app: XCUIApplication, scenario: FixtureScenario) {
         let brightness = windowBrightness(of: app)
         let suffix = "\(appearance)/\(scenario.rawValue)"
@@ -201,6 +209,7 @@ final class AccessibilityUITests: XCTestCase {
     /// white surface from the #1C1C1E one. The window element captures its
     /// own area, which matters on macOS where a whole-screen capture would
     /// average the surrounding desktop in.
+    @MainActor
     private func windowBrightness(of app: XCUIApplication) -> CGFloat {
         let image = app.windows.firstMatch.screenshot().image
         #if os(macOS)
@@ -231,6 +240,7 @@ final class AccessibilityUITests: XCTestCase {
     /// Whether the element's frame lies inside the window's frame. macOS
     /// reports `isHittable` unreliably for visible SwiftUI controls, and
     /// the point of this check is visibility, not clickability.
+    @MainActor
     private func isOnScreen(_ element: XCUIElement, app: XCUIApplication) -> Bool {
         let window = app.windows.firstMatch
         XCTAssertTrue(window.exists, "the window must be on screen")

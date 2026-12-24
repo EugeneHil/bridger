@@ -1,7 +1,6 @@
 #!/usr/bin/env bash
-# Runs the UI tests: the iOS suite on one available iPhone simulator by
-# default, the macOS suite on the host with --macos. Not called by CI; a
-# simulator run closes no device checkbox in the plan.
+# CI runs the iOS suite on an available iPhone simulator by default.
+# Use --macos for the host suite. Simulator runs close no device checks.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -34,6 +33,10 @@ fi
 echo "UI tests on simulator: $name ($udid)"
 
 xcrun simctl boot "$udid" 2>/dev/null || true
+# A just-booted device answers the first interactions flakily; bootstatus
+# blocks until the boot settles, and returns immediately on an already
+# booted device.
+xcrun simctl bootstatus "$udid" -b
 shutdown() {
     xcrun simctl shutdown "$udid" 2>/dev/null || true
 }

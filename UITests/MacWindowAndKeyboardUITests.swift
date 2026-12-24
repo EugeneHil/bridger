@@ -12,6 +12,7 @@
 
         // MARK: - Window width
 
+        @MainActor
         func testANarrowWindowStacksTheCards() {
             let app = sized(.ready, width: 500, height: 700)
 
@@ -24,6 +25,7 @@
             XCTAssertGreaterThan(endpoint.frame.minY, connect.frame.maxY, "the details card sits below the status card")
         }
 
+        @MainActor
         func testAWideWindowPlacesTheCardsSideBySide() {
             let app = sized(.ready, width: 780, height: 520)
 
@@ -40,12 +42,14 @@
         }
 
         /// Launches into the scenario with the pinned initial window size.
+        @MainActor
         private func sized(_ scenario: FixtureScenario, width: Int, height: Int) -> XCUIApplication {
             FixtureLaunch.app(scenario, arguments: ["-UITestWindowSize", "\(width)x\(height)"])
         }
 
         // MARK: - Keyboard
 
+        @MainActor
         func testTheFirstTabStopIsThePrimaryActionAndSpaceActivatesIt() throws {
             try skipUnlessEventsCanBePosted()
             let app = FixtureLaunch.app(.ready)
@@ -71,6 +75,7 @@
             }
         }
 
+        @MainActor
         func testTheRemovalFlowConfirmsFromTheKeyboardAlone() throws {
             let app = try openConfirmationFromTheKeyboard(.ready)
 
@@ -85,6 +90,7 @@
             XCTAssertEqual(FixtureLaunch.statusElement(app).label, "No tunnel configured")
         }
 
+        @MainActor
         func testTheRemovalFlowCancelsFromTheKeyboardAlone() throws {
             let app = try openConfirmationFromTheKeyboard(.ready)
 
@@ -116,6 +122,7 @@
         /// Walks three tab stops to Remove and activates it, asserting the
         /// sensible order along the way: Space on the third stop must open
         /// the in-place confirmation and nothing else.
+        @MainActor
         private func openConfirmationFromTheKeyboard(_ scenario: FixtureScenario) throws -> XCUIApplication {
             try skipUnlessEventsCanBePosted()
             let app = FixtureLaunch.app(scenario)

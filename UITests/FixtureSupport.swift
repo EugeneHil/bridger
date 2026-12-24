@@ -21,6 +21,7 @@ enum FixtureLaunch {
     static let waitTimeout: TimeInterval = 10
 
     @discardableResult
+    @MainActor
     static func app(
         _ scenario: FixtureScenario,
         arguments: [String] = []
@@ -36,6 +37,7 @@ enum FixtureLaunch {
     /// The status text that proves the dashboard rendered. Both titles
     /// carry explicit labels, so one predicate reads either and the
     /// caller's wait covers both titles.
+    @MainActor
     static func statusElement(_ app: XCUIApplication) -> XCUIElement {
         let query = NSPredicate(
             format: "label == 'No tunnel configured' OR value == 'No tunnel configured'"
@@ -46,6 +48,7 @@ enum FixtureLaunch {
 
     /// The text a viewer reads from the element: the label when present,
     /// otherwise the value, which is where macOS SwiftUI puts plain text.
+    @MainActor
     static func readableText(_ element: XCUIElement) -> String {
         let label = element.label
         if !label.isEmpty {
@@ -55,6 +58,7 @@ enum FixtureLaunch {
     }
 
     /// The first element of any kind whose label or value contains the text.
+    @MainActor
     static func element(labeled text: String, in app: XCUIApplication) -> XCUIElement {
         let contains = NSPredicate(format: "label CONTAINS %@ OR value CONTAINS %@", text, text)
         return app.descendants(matching: .any).matching(contains).firstMatch
@@ -63,6 +67,7 @@ enum FixtureLaunch {
     /// The primary action button for the scenario, whatever its title. The
     /// pending titles belong to the same button while a request is in
     /// flight.
+    @MainActor
     static func primaryAction(in app: XCUIApplication) -> XCUIElement {
         let title =
             NSPredicate(format: "label IN {'Add a tunnel', 'Connect', 'Disconnect', 'Connecting…', 'Disconnecting…'}")
@@ -85,6 +90,7 @@ enum FixtureAppearance {
 
 /// Attaches a named screenshot for review in the result bundle.
 extension XCTestCase {
+    @MainActor
     func attachScreenshot(_ name: String) {
         let attachment = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
         attachment.name = name
@@ -98,6 +104,7 @@ extension XCTestCase {
         /// clicks or keystrokes, and no unattended run can grant it. The
         /// interaction tests skip instead of failing misleadingly; a run
         /// with the permission exercises them.
+        @MainActor
         func skipUnlessEventsCanBePosted() throws {
             guard AXIsProcessTrusted() else {
                 throw XCTSkip(
