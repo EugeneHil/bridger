@@ -11,6 +11,8 @@ final class BridgerUITests: XCTestCase {
         continueAfterFailure = false
     }
 
+    private let waitTimeout: TimeInterval = 10
+
     // MARK: - Launch scenarios
 
     @MainActor
@@ -276,12 +278,12 @@ final class BridgerUITests: XCTestCase {
             )
         }
     #endif
+}
 
-    // MARK: - Fixtures
+// MARK: - Fixtures
 
-    private let waitTimeout: TimeInterval = 10
-
-    private enum Scenario: String {
+private extension BridgerUITests {
+    enum Scenario: String {
         case empty
         case ready
         case connecting
@@ -291,7 +293,7 @@ final class BridgerUITests: XCTestCase {
     }
 
     @MainActor
-    private func launch(_ scenario: Scenario, contentSize: String? = nil) -> XCUIApplication {
+    func launch(_ scenario: Scenario, contentSize: String? = nil) -> XCUIApplication {
         let app = XCUIApplication()
         app.launchArguments = ["-UITestScenario", scenario.rawValue]
         if let contentSize {
@@ -305,17 +307,17 @@ final class BridgerUITests: XCTestCase {
     }
 
     @MainActor
-    private func terminate(_ app: XCUIApplication) {
+    func terminate(_ app: XCUIApplication) {
         app.terminate()
     }
 
     @MainActor
-    private func statusTextElement(_ app: XCUIApplication) -> XCUIElement {
+    func statusTextElement(_ app: XCUIApplication) -> XCUIElement {
         FixtureLaunch.statusElement(app)
     }
 
     @MainActor
-    private func statusText(_ app: XCUIApplication) -> String {
+    func statusText(_ app: XCUIApplication) -> String {
         let element = statusTextElement(app)
         let exists = element.exists
         XCTAssertTrue(exists, "the status text must be on screen")
@@ -323,13 +325,13 @@ final class BridgerUITests: XCTestCase {
     }
 
     @MainActor
-    private func statusValue(_ app: XCUIApplication) -> String? {
+    func statusValue(_ app: XCUIApplication) -> String? {
         app.staticTexts["VPN status"].firstMatch.value as? String
     }
 
     /// The first element of any kind whose label or value contains the text.
     @MainActor
-    private func firstElement(
+    func firstElement(
         withLabelContaining text: String,
         in app: XCUIApplication
     ) -> XCUIElement {
@@ -338,7 +340,7 @@ final class BridgerUITests: XCTestCase {
     }
 
     @MainActor
-    private func handshakeLine(_ app: XCUIApplication) -> String {
+    func handshakeLine(_ app: XCUIApplication) -> String {
         let line = app.staticTexts.matching(
             NSPredicate(format: "label CONTAINS 'Last handshake' OR value CONTAINS 'Last handshake'")
         ).firstMatch
