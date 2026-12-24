@@ -4,10 +4,8 @@ import XCTest
 /// argument selects a deterministic scenario over in-memory fakes, so no
 /// signed tunnel is needed. A simulator run closes no device checkbox.
 ///
-/// Every value an assert reads is bound to a local first: the assert
-/// arguments are autoclosures, and the runner's older compiler refuses
-/// main-actor-isolated accesses inside them even though the local
-/// toolchain accepts the same lines.
+/// XCTest discovers synchronous tests. Keep UI access on the main actor
+/// and evaluate element properties before passing them to assertions.
 final class BridgerUITests: XCTestCase {
     override func setUpWithError() throws {
         continueAfterFailure = false
@@ -15,6 +13,7 @@ final class BridgerUITests: XCTestCase {
 
     // MARK: - Launch scenarios
 
+    @MainActor
     func testEmptyOffersTheImportActionWithoutProfileEdits() {
         let app = launch(.empty)
 
@@ -28,6 +27,7 @@ final class BridgerUITests: XCTestCase {
         XCTAssertFalse(removeExists, "nothing to remove yet")
     }
 
+    @MainActor
     func testReadyShowsConnectWithTheProfileEdits() {
         let app = launch(.ready)
 
@@ -41,6 +41,7 @@ final class BridgerUITests: XCTestCase {
         XCTAssertTrue(removeExists)
     }
 
+    @MainActor
     func testConnectingLabelsThePendingAction() {
         let app = launch(.ready)
 
@@ -58,6 +59,7 @@ final class BridgerUITests: XCTestCase {
         XCTAssertFalse(replaceExists, "a connecting tunnel cannot be edited")
     }
 
+    @MainActor
     func testConnectedShowsTheBadgeTheHandshakeAndTheDisconnectAction() {
         let app = launch(.connectedRecent)
 
@@ -71,6 +73,7 @@ final class BridgerUITests: XCTestCase {
         XCTAssertFalse(replaceExists, "a connected tunnel cannot be edited")
     }
 
+    @MainActor
     func testAStaleHandshakeSaysSo() {
         let app = launch(.connectedStale)
 
@@ -80,6 +83,7 @@ final class BridgerUITests: XCTestCase {
         XCTAssertTrue(handshake.contains("stale"), "an old handshake must read as stale")
     }
 
+    @MainActor
     func testADeniedPermissionExplainsAndOffersARetry() {
         let app = launch(.denied)
 
@@ -95,6 +99,7 @@ final class BridgerUITests: XCTestCase {
 
     // MARK: - Flows
 
+    @MainActor
     func testTheImportPreviewCancelsWithoutSaving() {
         let app = launch(.empty)
 
@@ -114,6 +119,7 @@ final class BridgerUITests: XCTestCase {
         XCTAssertEqual(status, "No tunnel configured", "nothing was saved")
     }
 
+    @MainActor
     func testRemovalConfirmsInPlaceAndEmptiesTheDashboard() {
         let app = launch(.ready)
 
@@ -147,6 +153,7 @@ final class BridgerUITests: XCTestCase {
 
     // MARK: - Accessibility
 
+    @MainActor
     func testLabelsAndValuesExposeTheState() {
         let app = launch(.connectedRecent)
 
@@ -161,6 +168,7 @@ final class BridgerUITests: XCTestCase {
         XCTAssertNotNil(badgeElement, "the badge must expose the VPN status label")
     }
 
+    @MainActor
     func testEveryControlMeetsTheMinimumHitArea() {
         let app = launch(.ready)
 
@@ -176,6 +184,7 @@ final class BridgerUITests: XCTestCase {
         }
     }
 
+    @MainActor
     func testAccessibilityContentSizeGrowsTheTextAndKeepsTheActionHittable() {
         let regular = launch(.ready)
         let regularHeight = statusTextElement(regular).frame.height
@@ -207,6 +216,7 @@ final class BridgerUITests: XCTestCase {
         case denied
     }
 
+    @MainActor
     private func launch(_ scenario: Scenario, contentSize: String? = nil) -> XCUIApplication {
         let app = XCUIApplication()
         app.launchArguments = ["-UITestScenario", scenario.rawValue]
@@ -220,16 +230,19 @@ final class BridgerUITests: XCTestCase {
         return app
     }
 
+    @MainActor
     private func terminate(_ app: XCUIApplication) {
         app.terminate()
     }
 
+    @MainActor
     private func statusTextElement(_ app: XCUIApplication) -> XCUIElement {
         app.staticTexts["No tunnel configured"].firstMatch.exists
             ? app.staticTexts["No tunnel configured"].firstMatch
             : app.staticTexts["Office"].firstMatch
     }
 
+    @MainActor
     private func statusText(_ app: XCUIApplication) -> String {
         let element = statusTextElement(app)
         let exists = element.exists
@@ -237,11 +250,13 @@ final class BridgerUITests: XCTestCase {
         return element.label
     }
 
+    @MainActor
     private func statusValue(_ app: XCUIApplication) -> String? {
         app.staticTexts["VPN status"].firstMatch.value as? String
     }
 
     /// The first element of any kind whose label or value contains the text.
+    @MainActor
     private func firstElement(
         withLabelContaining text: String,
         in app: XCUIApplication
@@ -250,6 +265,7 @@ final class BridgerUITests: XCTestCase {
         return app.descendants(matching: .any).matching(contains).firstMatch
     }
 
+    @MainActor
     private func handshakeLine(_ app: XCUIApplication) -> String {
         let line = app.staticTexts.matching(
             NSPredicate(format: "label CONTAINS 'Last handshake'")
