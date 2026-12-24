@@ -89,8 +89,8 @@ enum FixtureAppearance {
 }
 
 /// Attaches a named screenshot for review in the result bundle.
+@MainActor
 extension XCTestCase {
-    @MainActor
     func attachScreenshot(_ name: String) {
         let attachment = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
         attachment.name = name
@@ -104,7 +104,6 @@ extension XCTestCase {
         /// clicks or keystrokes, and no unattended run can grant it. The
         /// interaction tests skip instead of failing misleadingly; a run
         /// with the permission exercises them.
-        @MainActor
         func skipUnlessEventsCanBePosted() throws {
             guard AXIsProcessTrusted() else {
                 throw XCTSkip(
