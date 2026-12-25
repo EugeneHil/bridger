@@ -8,6 +8,7 @@ let iOSExtension = "\(iOSHost)-Tunnel"
 let macOSExtension = "\(macOSHost)-Tunnel"
 let tests = "BridgerTests"
 let uiTests = "BridgerUITests"
+let uiTestsMac = "BridgerUITestsMac"
 
 /// The approved B3 icon master is packaged as a single-size 1024 pt AppIcon.
 let iconSettings: Settings = .settings(base: ["ASSETCATALOG_COMPILER_APPICON_NAME": "AppIcon"])
@@ -70,8 +71,8 @@ let project = Project(
                 "CFBundleDisplayName": "Bridger",
                 "UILaunchScreen": [:],
             ]),
-            sources: ["Apps/iOS/**", "Shared/**", "System/**"],
-            resources: ["Resources/iOS/**"],
+            sources: ["Apps/iOS/**", "Apps/Fixtures/**", "Shared/**", "System/**"],
+            resources: ["Resources/iOS/**", "Resources/PrivacyInfo.xcprivacy"],
             dependencies: [.target(name: iOSExtension)],
             settings: iconSettings
         ),
@@ -83,8 +84,8 @@ let project = Project(
             bundleId: "\(bundleID).mac",
             deploymentTargets: macOSDeployment,
             infoPlist: .extendingDefault(with: ["CFBundleDisplayName": "Bridger"]),
-            sources: ["Apps/macOS/**", "Shared/**", "System/**"],
-            resources: ["Resources/macOS/**"],
+            sources: ["Apps/macOS/**", "Apps/Fixtures/**", "Shared/**", "System/**"],
+            resources: ["Resources/macOS/**", "Resources/PrivacyInfo.xcprivacy"],
             dependencies: [.target(name: macOSExtension)],
             settings: iconSettings
         ),
@@ -97,6 +98,7 @@ let project = Project(
             deploymentTargets: .iOS("15.0"),
             infoPlist: .extendingDefault(with: extensionInfoPlist),
             sources: extensionSources,
+            resources: ["Resources/PrivacyInfo.xcprivacy"],
             scripts: wireGuardBridgeScript,
             dependencies: [.package(product: "WireGuardKit")],
             settings: wireGuardLinkSettings
@@ -110,6 +112,7 @@ let project = Project(
             deploymentTargets: macOSDeployment,
             infoPlist: .extendingDefault(with: extensionInfoPlist),
             sources: extensionSources,
+            resources: ["Resources/PrivacyInfo.xcprivacy"],
             scripts: wireGuardBridgeScript,
             dependencies: [.package(product: "WireGuardKit")],
             settings: wireGuardLinkSettings
@@ -123,6 +126,16 @@ let project = Project(
             deploymentTargets: .iOS("15.0"),
             sources: ["UITests/**"],
             dependencies: [.target(name: iOSHost)]
+        ),
+        .target(
+            name: uiTestsMac,
+            destinations: .macOS,
+            product: .uiTests,
+            productName: "BridgerUITestsMac",
+            bundleId: "\(bundleID).mac.uitests",
+            deploymentTargets: macOSDeployment,
+            sources: ["UITests/**"],
+            dependencies: [.target(name: macOSHost)]
         ),
         .target(
             name: tests,
@@ -148,6 +161,11 @@ let project = Project(
             name: uiTests,
             buildAction: .buildAction(targets: [.target(uiTests)]),
             testAction: .targets([.testableTarget(target: .target(uiTests))])
+        ),
+        .scheme(
+            name: uiTestsMac,
+            buildAction: .buildAction(targets: [.target(uiTestsMac)]),
+            testAction: .targets([.testableTarget(target: .target(uiTestsMac))])
         ),
         .scheme(
             name: iOSHost,

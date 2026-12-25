@@ -38,8 +38,15 @@ final class ProviderSession: @unchecked Sendable {
 
     /// Resolves the saved reference through the bootstrap contract and
     /// starts the engine, refusing precisely when the profile is missing,
-    /// broken or cannot configure.
+    /// broken or cannot configure. A start delivered while the tunnel
+    /// already runs answers success without building a second engine: a
+    /// second engine or packet pump would corrupt the tunnel.
     func start(providerConfiguration: [String: Any]?, completionHandler: @escaping (Error?) -> Void) {
+        guard engine == nil else {
+            log(false, "Start ignored: the tunnel already runs")
+            completionHandler(nil)
+            return
+        }
         let reference = TunnelBootstrap.profileReference(inProviderConfiguration: providerConfiguration)
         let secret = reference.flatMap(secretResolver)
         switch TunnelBootstrap.startDecision(providerConfiguration: providerConfiguration, storedSecret: secret) {
