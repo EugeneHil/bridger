@@ -68,3 +68,22 @@ jobs:
           name: ui-test-results
           path: build/uitests/Logs/Test
           if-no-files-found: ignore
+  macos-ui-tests-host:
+    needs: native-sources
+    if: needs.native-sources.outputs.present == 'true'
+    runs-on: macos-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: jdx/mise-action@v5
+      # The host suite runs on the runner itself: the script owns the
+      # Debug signing defaults that keep the Automation entitlements,
+      # so the workflow passes no signing overrides.
+      - run: bash scripts/ui_tests.sh --macos
+      - name: Upload the macOS UI test results on failure
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: macos-ui-test-results
+          path: build/uitests-macos/Logs/Test
+          if-no-files-found: ignore
