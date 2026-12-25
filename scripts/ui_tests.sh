@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# CI runs the iOS suite on an available iPhone simulator by default.
-# Use --macos for the host suite. Simulator runs close no device checks.
+# CI runs both suites: the iOS suite on an available iPhone simulator
+# by default, and the host suite with --macos. Simulator runs close no
+# device checks.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
