@@ -1,9 +1,13 @@
 #if DEBUG
     import Foundation
+    #if os(macOS)
+        import AppKit
+    #endif
 
     /// Deterministic in-memory graph for the UI tests: a launch argument
     /// picks the scenario and the fakes answer, so no signed tunnel is
-    /// needed. Compiled into Debug builds only and never shipped.
+    /// needed. Compiled into the Debug hosts only and never shipped. The
+    /// same launch-argument contract serves the iOS and the macOS host.
     enum UITestFixtures {
         /// The synthetic profile every seeded scenario stores.
         private enum FixtureProfile {
@@ -50,6 +54,33 @@
                 preconditionFailure("unknown UITestScenario \(name)")
             }
             return makeModel(scenario)
+        }
+
+        #if os(macOS)
+            /// The initial window size a macOS UI test may request as
+            /// "width x height", or nil without the launch argument.
+            static func windowSizeIfRequested() -> CGSize? {
+                guard let text = UserDefaults.standard.string(forKey: "UITestWindowSize") else {
+                    return nil
+                }
+                let parts = text.split(separator: "x").compactMap { Double($0) }
+                guard parts.count == 2, parts[0] > 0, parts[1] > 0 else {
+                    preconditionFailure("malformed UITestWindowSize \(text)")
+                }
+                return CGSize(width: parts[0], height: parts[1])
+            }
+        #endif
+
+        /// The appearance name a UI test may request ("light" or "dark"),
+        /// or nil without the launch argument. Both hosts honor it: the iOS
+        /// host through `preferredColorScheme`, the macOS host through the
+        /// application appearance.
+        static func appearanceIfRequested() -> String? {
+            let name = UserDefaults.standard.string(forKey: "UITestAppearance")
+            if let name, name != "light", name != "dark" {
+                preconditionFailure("unknown UITestAppearance \(name)")
+            }
+            return name
         }
 
         @MainActor
@@ -199,4 +230,19 @@
     private enum FixtureStubs: Error {
         case refused
     }
+
+    #if os(macOS)
+        /// Pins the application appearance a UI test requested. The view
+        /// level `preferredColorScheme` suppresses a macOS `WindowGroup`
+        /// window, so the pin goes through AppKit and colors the whole
+        /// application the way the system appearance would.
+        @MainActor
+        enum FixtureAppearancePinner {
+            static func applyIfRequested() {
+                guard let name = UITestFixtures.appearanceIfRequested() else { return }
+                precondition(name == "dark" || name == "light", "unknown UITestAppearance \(name)")
+                NSApplication.shared.appearance = NSAppearance(named: name == "dark" ? .darkAqua : .aqua)
+            }
+        }
+    #endif
 #endif

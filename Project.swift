@@ -8,6 +8,7 @@ let iOSExtension = "\(iOSHost)-Tunnel"
 let macOSExtension = "\(macOSHost)-Tunnel"
 let tests = "BridgerTests"
 let uiTests = "BridgerUITests"
+let uiTestsMac = "BridgerUITestsMac"
 
 /// The approved B3 icon master is packaged as a single-size 1024 pt AppIcon.
 let iconSettings: Settings = .settings(base: ["ASSETCATALOG_COMPILER_APPICON_NAME": "AppIcon"])
@@ -70,7 +71,7 @@ let project = Project(
                 "CFBundleDisplayName": "Bridger",
                 "UILaunchScreen": [:],
             ]),
-            sources: ["Apps/iOS/**", "Shared/**", "System/**"],
+            sources: ["Apps/iOS/**", "Apps/Fixtures/**", "Shared/**", "System/**"],
             resources: ["Resources/iOS/**", "Resources/PrivacyInfo.xcprivacy"],
             dependencies: [.target(name: iOSExtension)],
             settings: iconSettings
@@ -83,7 +84,7 @@ let project = Project(
             bundleId: "\(bundleID).mac",
             deploymentTargets: macOSDeployment,
             infoPlist: .extendingDefault(with: ["CFBundleDisplayName": "Bridger"]),
-            sources: ["Apps/macOS/**", "Shared/**", "System/**"],
+            sources: ["Apps/macOS/**", "Apps/Fixtures/**", "Shared/**", "System/**"],
             resources: ["Resources/macOS/**", "Resources/PrivacyInfo.xcprivacy"],
             dependencies: [.target(name: macOSExtension)],
             settings: iconSettings
@@ -127,6 +128,16 @@ let project = Project(
             dependencies: [.target(name: iOSHost)]
         ),
         .target(
+            name: uiTestsMac,
+            destinations: .macOS,
+            product: .uiTests,
+            productName: "BridgerUITestsMac",
+            bundleId: "\(bundleID).mac.uitests",
+            deploymentTargets: macOSDeployment,
+            sources: ["UITests/**"],
+            dependencies: [.target(name: macOSHost)]
+        ),
+        .target(
             name: tests,
             destinations: .macOS,
             product: .unitTests,
@@ -150,6 +161,11 @@ let project = Project(
             name: uiTests,
             buildAction: .buildAction(targets: [.target(uiTests)]),
             testAction: .targets([.testableTarget(target: .target(uiTests))])
+        ),
+        .scheme(
+            name: uiTestsMac,
+            buildAction: .buildAction(targets: [.target(uiTestsMac)]),
+            testAction: .targets([.testableTarget(target: .target(uiTestsMac))])
         ),
         .scheme(
             name: iOSHost,
