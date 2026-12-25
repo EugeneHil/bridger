@@ -92,8 +92,22 @@ final class AccessibilityUITests: XCTestCase {
             let knownProfileButtons = ["Replace…", "Remove…"]
             let isProfileButtonContrast = issue.auditType == .contrast
                 && knownProfileButtons.contains(finding.elementText)
+            #if os(macOS)
+                // The Xcode 26.6 audit engine reports a parent/child
+                // inconsistency for an unidentified 14x14 element near the
+                // window top (PR #9, run 51822683395, attempt 2) where local
+                // Xcode 27 emits none. The element carries no identifier or
+                // label, so the app cannot own or fix it; a parent/child
+                // finding on an identified or labeled element still fails.
+                let isUnidentifiedParentChild = issue.auditType == .parentChild
+                    && finding.id.isEmpty
+                    && finding.elementText.isEmpty
+            #else
+                let isUnidentifiedParentChild = false
+            #endif
             return isSynthesizedChrome || isSwiftUIWindowGroup || isSystemTouchBar
                 || isDarkRowContrast || isProfileButtonContrast
+                || isUnidentifiedParentChild
         }
     }
 
