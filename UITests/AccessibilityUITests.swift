@@ -1,6 +1,15 @@
 import CoreGraphics
 import XCTest
 
+/// One audited element the handler inspects: identity, readable text,
+/// element kind and on-screen frame.
+private struct AuditFinding {
+    let id: String
+    let elementText: String
+    let kind: XCUIElement.ElementType?
+    let frame: CGRect
+}
+
 /// System accessibility audits over every dashboard state, Dynamic Type at
 /// the largest size, and both appearances with screenshots for review. The
 /// audits need the iOS 17 / macOS 14 runtimes; older ones skip.
@@ -49,7 +58,7 @@ final class AccessibilityUITests: XCTestCase {
         try app.performAccessibilityAudit { issue in
             let element = issue.element
             let finding = MainActor.assumeIsolated {
-                (
+                AuditFinding(
                     id: element?.identifier ?? "",
                     // macOS exposes the combined row text through `value`,
                     // not `label`.
@@ -93,23 +102,51 @@ final class AccessibilityUITests: XCTestCase {
             let isProfileButtonContrast = issue.auditType == .contrast
                 && knownProfileButtons.contains(finding.elementText)
             #if os(macOS)
-                // The Xcode 26.6 audit engine reports a parent/child
-                // inconsistency for an unidentified 14x14 element near the
-                // window top (PR #9, run 51822683395, attempt 2) where local
-                // Xcode 27 emits none. The element carries no identifier or
-                // label, so the app cannot own or fix it; a parent/child
-                // finding on an identified or labeled element still fails.
-                let isUnidentifiedParentChild = issue.auditType == .parentChild
-                    && finding.id.isEmpty
-                    && finding.elementText.isEmpty
+                let allowsEngineFinding = Self.allowsMacEngineFinding(
+                    issue: issue,
+                    finding: finding
+                )
             #else
-                let isUnidentifiedParentChild = false
+                let allowsEngineFinding = false
             #endif
             return isSynthesizedChrome || isSwiftUIWindowGroup || isSystemTouchBar
                 || isDarkRowContrast || isProfileButtonContrast
-                || isUnidentifiedParentChild
+                || allowsEngineFinding
         }
     }
+
+    // Findings the macOS audit engine emits on system chrome the app
+    // cannot own, each guarded so an identified or labeled element still
+    // fails the test.
+    #if os(macOS)
+        @available(macOS 14.0, *)
+        @MainActor
+        private static func allowsMacEngineFinding(
+            issue: XCUIAccessibilityAuditIssue,
+            finding: AuditFinding
+        ) -> Bool {
+            // The Xcode 26.6 audit engine reports a parent/child
+            // inconsistency for an unidentified 14x14 element near the
+            // window top (PR #9, run 51822683395, attempt 2) where local
+            // Xcode 27 emits none. The element carries no identifier or
+            // label, so the app cannot own or fix it.
+            let isUnidentifiedParentChild = issue.auditType == .parentChild
+                && finding.id.isEmpty
+                && finding.elementText.isEmpty
+            // The same engine also flags the system title-bar strip as
+            // having no description (develop run 51835577299: an empty
+            // 685x30 element at y=0, width of the window minus the traffic
+            // lights). Like the full-window content group, the app reaches
+            // neither the strip nor its description; anything taller than
+            // the chrome bar or carrying identity or text still fails.
+            let isTitleBarStrip = issue.auditType == .sufficientElementDescription
+                && finding.id.isEmpty
+                && finding.elementText.isEmpty
+                && finding.frame.minY == 0
+                && finding.frame.height <= 40
+            return isUnidentifiedParentChild || isTitleBarStrip
+        }
+    #endif
 
     // MARK: - Dynamic Type (iOS)
 
