@@ -21,6 +21,12 @@ final class ProviderSession: @unchecked Sendable {
     private let log: (_ isError: Bool, _ message: String) -> Void
 
     private var engine: (any TunnelEngine)?
+    /// True from a stop until its engine reports completion; a start inside
+    /// this window must wait instead of building a second engine.
+    private var isStopping = false
+    /// Starts delivered while a stop is still completing, in delivery
+    /// order. They run once the stop finishes.
+    private var deferredStarts: [(configuration: [String: Any]?, completionHandler: (Error?) -> Void)] = []
 
     init(
         tunnelName: String,
@@ -40,13 +46,25 @@ final class ProviderSession: @unchecked Sendable {
     /// starts the engine, refusing precisely when the profile is missing,
     /// broken or cannot configure. A start delivered while the tunnel
     /// already runs answers success without building a second engine: a
-    /// second engine or packet pump would corrupt the tunnel.
+    /// second engine or packet pump would corrupt the tunnel. A start
+    /// delivered while a stop is still completing waits for that stop and
+    /// runs afterwards, so the two never race.
     func start(providerConfiguration: [String: Any]?, completionHandler: @escaping (Error?) -> Void) {
         guard engine == nil else {
             log(false, "Start ignored: the tunnel already runs")
             completionHandler(nil)
             return
         }
+        if isStopping {
+            log(false, "Start deferred: the previous engine is still stopping")
+            deferredStarts.append((providerConfiguration, completionHandler))
+            return
+        }
+        startNow(providerConfiguration: providerConfiguration, completionHandler: completionHandler)
+    }
+
+    /// The start path once no stop is in flight.
+    private func startNow(providerConfiguration: [String: Any]?, completionHandler: @escaping (Error?) -> Void) {
         let reference = TunnelBootstrap.profileReference(inProviderConfiguration: providerConfiguration)
         let secret = reference.flatMap(secretResolver)
         switch TunnelBootstrap.startDecision(providerConfiguration: providerConfiguration, storedSecret: secret) {
@@ -61,15 +79,27 @@ final class ProviderSession: @unchecked Sendable {
         }
     }
 
-    /// Stops and retires the engine.
+    /// Stops and retires the engine, then runs any starts that arrived
+    /// while the stop was completing, in their delivery order.
     func stop(completionHandler: @escaping () -> Void) {
         guard let engine else {
             completionHandler()
             return
         }
+        isStopping = true
         self.engine = nil
-        engine.stop { _ in
+        engine.stop { [weak self] _ in
+            guard let self else {
+                completionHandler()
+                return
+            }
+            isStopping = false
             completionHandler()
+            let deferred = deferredStarts
+            deferredStarts = []
+            for start in deferred {
+                startNow(providerConfiguration: start.configuration, completionHandler: start.completionHandler)
+            }
         }
     }
 

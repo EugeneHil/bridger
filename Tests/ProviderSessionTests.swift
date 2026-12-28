@@ -167,6 +167,54 @@ final class ProviderSessionTests: XCTestCase {
         XCTAssertEqual(engine.startCalls, 1)
     }
 
+    /// A start delivered while a stop is still completing must not build a
+    /// second engine next to the stopping one; it waits for the stop to
+    /// finish and runs then, exactly once.
+    func testAStartDeliveredDuringAStopWaitsForTheStopToFinish() {
+        let session = makeSession()
+        start(session, configuration: savedConfiguration())
+        engine.parkStops = true
+
+        session.stop { [self] in completions.append(nil) }
+        start(session, configuration: savedConfiguration())
+
+        XCTAssertEqual(completions.count, 1, "the deferred start must not complete while the stop runs")
+        XCTAssertEqual(makeEngineCalls, 1, "no second engine may build while the old one stops")
+        XCTAssertEqual(engine.stopCalls, 1)
+
+        engine.releaseParkedStops()
+
+        XCTAssertEqual(
+            completions.count,
+            3,
+            "the original start, the stop and the deferred start must each complete once"
+        )
+        XCTAssertNil(completions[1], "the stop must complete")
+        XCTAssertNil(completions[2], "the deferred start must complete once")
+        XCTAssertEqual(makeEngineCalls, 2, "the deferred start builds the engine after the stop finishes")
+        XCTAssertEqual(engine.startCalls, 2)
+        XCTAssertEqual(attachCalls, 2)
+    }
+
+    /// A deferred start carries its own validation: a configuration that
+    /// cannot start fails with its own error once the stop has finished.
+    func testADeferredStartThatCannotConfigureSurfacesItsOwnFailure() {
+        let session = makeSession()
+        start(session, configuration: savedConfiguration())
+        engine.parkStops = true
+
+        session.stop { [self] in completions.append(nil) }
+        start(session, configuration: ["no-reference": Data([9])])
+
+        engine.releaseParkedStops()
+
+        XCTAssertEqual(completions.count, 3)
+        XCTAssertNil(completions[0], "the original start must stay successful")
+        XCTAssertNil(completions[1], "the stop must complete")
+        XCTAssertEqual(completions[2] as? TunnelStartError, .needsProfileImport)
+        XCTAssertEqual(makeEngineCalls, 1, "a refused start builds no engine")
+    }
+
     // MARK: - Handshake replies
 
     func testTheHandshakeReplyParsesTheEngineDump() {
@@ -202,6 +250,10 @@ private final class StubEngine: TunnelEngine {
     var startCalls = 0
     var stopCalls = 0
     var dump: String?
+    /// When set, stop completions park until `releaseParkedStops`, so a
+    /// test can deliver a start while the stop is still running.
+    var parkStops = false
+    private var parkedStopCompletions: [(WireGuardAdapterError?) -> Void] = []
 
     func start(
         tunnelConfiguration _: TunnelConfiguration,
@@ -213,7 +265,19 @@ private final class StubEngine: TunnelEngine {
 
     func stop(completionHandler: @escaping (WireGuardAdapterError?) -> Void) {
         stopCalls += 1
+        if parkStops {
+            parkedStopCompletions.append(completionHandler)
+            return
+        }
         completionHandler(nil)
+    }
+
+    func releaseParkedStops() {
+        let targets = parkedStopCompletions
+        parkedStopCompletions = []
+        for completion in targets {
+            completion(nil)
+        }
     }
 
     func getRuntimeConfiguration(completionHandler: @escaping (String?) -> Void) {
