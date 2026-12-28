@@ -119,10 +119,12 @@ actor ProfileStore {
     }
 
     /// Retires interrupted leftovers: app-owned items that are not the saved
-    /// reference and whose creation predates the grace period. Best effort:
-    /// a failed read of the saved reference leaves everything in place.
+    /// reference and whose creation predates the grace period. A failed read
+    /// of the saved reference skips the whole cleanup: with the saved
+    /// reference unknown, an installed item is indistinguishable from an
+    /// orphan, and a false "nothing is saved" must not retire it.
     func cleanupOrphans() async {
-        let current = try? await preferences.savedProfileReference()
+        guard let current = try? await preferences.savedProfileReference() else { return }
         let cutoff = Date().addingTimeInterval(-orphanGracePeriod)
         for owned in await secrets.references(ownedBy: service) {
             if owned.reference == current {
