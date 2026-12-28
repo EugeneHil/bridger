@@ -27,13 +27,23 @@ Status: accepted
    `TunnelSystemCalling`) that exchange `Sendable` values only. Tests drive
    the adapters through fakes of the seams; the production seam
    implementations are the only lines no unit test executes.
-3. A Keychain reference is the item's random account name rather than a
+3. Duplicates of the app's one configuration are reconciled through the
+   `TunnelSystemCalling` seam: `loadOwnedRecords` enumerates every owned
+   configuration as a `Sendable` record and `removeOwnedRecords(at:)`
+   retires positions of that same load, because `NETunnelProviderManager`
+   itself is not `Sendable` and cannot cross the seam. The reconciliation
+   policy lives in the tested adapter (a save keeps exactly the saved
+   record, collapsing identical duplicates onto the first; a confirmed
+   removal retires every owned configuration), while the positional
+   production wrapper stays thin and waits for the signed-host checks like
+   the other seam implementations.
+4. A Keychain reference is the item's random account name rather than a
    persistent reference, which a Keychain restore can invalidate. Items are
    `AfterFirstUnlockThisDeviceOnly` under
    `<AppIdentifierPrefix>com.eugenehil.bridger.shared`; the prefix is read
    from the bundle at runtime, so no Team ID is compiled in. The matching
    entitlements wait for the owner's signing decisions.
-4. A failed operation is reported as a permission denial only for the
+5. A failed operation is reported as a permission denial only for the
    system's own codes: `NEVPNError.configurationDisabled` and the tunnel
    manager's historical permission-denied domain and code.
 

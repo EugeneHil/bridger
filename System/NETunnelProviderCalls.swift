@@ -29,11 +29,11 @@ final class NETunnelProviderCalls: TunnelSystemCalling {
     }
 
     func loadRecord() async throws -> SystemTunnelRecord? {
-        try await Self.record(ownedManager())
+        try await Self.record(ownedManagers().first)
     }
 
     func save(_ record: SystemTunnelRecord) async throws {
-        let manager = try await ownedManager() ?? NETunnelProviderManager()
+        let manager = try await ownedManagers().first ?? NETunnelProviderManager()
         manager.protocolConfiguration = Self.makeProviderProtocol(
             providerIdentifier: providerIdentifier,
             reference: record.profileReference
@@ -43,17 +43,28 @@ final class NETunnelProviderCalls: TunnelSystemCalling {
         try await manager.saveToPreferences()
     }
 
-    func remove() async throws {
-        try await ownedManager()?.removeFromPreferences()
+    func loadOwnedRecords() async throws -> [SystemTunnelRecord] {
+        // Every owned manager matches through its protocol configuration,
+        // so the record mapping cannot drop one.
+        try await ownedManagers().compactMap(Self.record(_:))
+    }
+
+    func removeOwnedRecords(at positions: IndexSet) async throws {
+        // Positions address the most recent load; the local array never
+        // changes while the loop removes, so every position stays valid.
+        let managers = try await ownedManagers()
+        for position in positions where managers.indices.contains(position) {
+            try await managers[position].removeFromPreferences()
+        }
     }
 
     func status() async -> NEVPNStatus {
-        let manager = try? await ownedManager()
+        let manager = await (try? ownedManagers())?.first
         return (manager?.connection as? NETunnelProviderSession)?.status ?? .invalid
     }
 
     func start() async throws {
-        guard let manager = try await ownedManager() else { throw TunnelSystemCallError.configurationMissing }
+        guard let manager = try await ownedManagers().first else { throw TunnelSystemCallError.configurationMissing }
         // Reload so the session is attached before it is started.
         try await manager.loadFromPreferences()
         let session = try Self.session(of: manager)
@@ -61,12 +72,12 @@ final class NETunnelProviderCalls: TunnelSystemCalling {
     }
 
     func stop() async {
-        let manager = try? await ownedManager()
+        let manager = await (try? ownedManagers())?.first
         (manager?.connection as? NETunnelProviderSession)?.stopTunnel()
     }
 
     func send(_ message: Data) async -> Data? {
-        let manager = try? await ownedManager()
+        let manager = await (try? ownedManagers())?.first
         let session = manager.flatMap { $0.connection as? NETunnelProviderSession }
         guard let session, session.status == .connected else { return nil }
         return await withCheckedContinuation { (continuation: CheckedContinuation<Data?, Never>) in
@@ -92,10 +103,11 @@ final class NETunnelProviderCalls: TunnelSystemCalling {
         return tunnel
     }
 
-    /// The saved configuration owned by the tunnel extension.
-    private func ownedManager() async throws -> NETunnelProviderManager? {
-        let managers = try await NETunnelProviderManager.loadAllFromPreferences()
-        return managers.first {
+    /// Every saved configuration owned by the tunnel extension, in the
+    /// system's order. Duplicates of one configuration can exist after an
+    /// interrupted save; the adapter reconciles them.
+    private func ownedManagers() async throws -> [NETunnelProviderManager] {
+        try await NETunnelProviderManager.loadAllFromPreferences().filter {
             ($0.protocolConfiguration as? NETunnelProviderProtocol)?.providerBundleIdentifier == providerIdentifier
         }
     }

@@ -82,12 +82,74 @@ final class NETunnelProviderSystemTests: XCTestCase {
         }
     }
 
-    func testRemovalIgnoresAFailure() async {
-        calls.removeError = vpnError(.configurationStale)
+    // MARK: - Duplicate reconciliation
+
+    /// Saving must leave exactly one owned configuration: duplicates from
+    /// interrupted saves carry a different record and retire after the
+    /// successful save. The save updates the first entry in place, so the
+    /// stale first record becomes the saved one.
+    func testSavingRetiresDuplicatesThatDifferFromTheSavedRecord() async throws {
+        let saved = SystemTunnelRecord(profileReference: Data([2]), displayName: "Home")
+        let stale = SystemTunnelRecord(profileReference: Data([1]), displayName: "Office")
+        calls.ownedRecords = [stale, saved, stale]
+
+        try await system.saveProfile(reference: Data([2]), displayName: "Home")
+
+        XCTAssertEqual(calls.saved, saved)
+        XCTAssertEqual(calls.removedPositions, IndexSet([1, 2]))
+    }
+
+    /// Duplicates identical to the saved record collapse onto the first, so
+    /// a repeated interrupted save cannot accumulate entries.
+    func testSavingCollapsesIdenticalDuplicatesOntoOne() async throws {
+        let saved = SystemTunnelRecord(profileReference: Data([2]), displayName: "Home")
+        calls.ownedRecords = [saved, saved, saved]
+
+        try await system.saveProfile(reference: Data([2]), displayName: "Home")
+
+        XCTAssertEqual(calls.removedPositions, IndexSet([1, 2]))
+    }
+
+    /// The save has landed when reconciliation runs, so a failed reload is
+    /// not a save failure; the duplicates retire on the next save.
+    func testAFailedReloadAfterASuccessfulSaveIsNotASaveFailure() async throws {
+        calls.ownedLoadError = CocoaError(.fileReadUnknown)
+
+        try await system.saveProfile(reference: Data([2]), displayName: "Home")
+
+        XCTAssertTrue(calls.removedPositions.isEmpty)
+    }
+
+    /// If the reload does not show the saved record, the preferences changed
+    /// mid-flight; reconciliation must not delete everything it sees.
+    func testAReloadWithoutTheSavedRecordRetiresNothing() async throws {
+        let stale = SystemTunnelRecord(profileReference: Data([1]), displayName: "Office")
+        calls.ownedRecordsAfterSave = [stale]
+
+        try await system.saveProfile(reference: Data([2]), displayName: "Home")
+
+        XCTAssertTrue(calls.removedPositions.isEmpty)
+    }
+
+    /// A confirmed removal must retire every owned configuration, not only
+    /// the first match, so duplicates cannot outlive the removal.
+    func testRemovalRetiresEveryOwnedConfiguration() async {
+        let stale = SystemTunnelRecord(profileReference: Data([1]), displayName: "Office")
+        calls.ownedRecords = [stale, stale, stale]
 
         await system.removeProfile()
 
-        XCTAssertEqual(calls.removeCalls, 1)
+        XCTAssertEqual(calls.removedPositions, IndexSet([0, 1, 2]))
+    }
+
+    /// A removal that cannot enumerate the configurations leaves them for a
+    /// later removal instead of removing an arbitrary subset.
+    func testARemovalThatCannotEnumerateLeavesEverythingAlone() async {
+        calls.ownedLoadError = CocoaError(.fileReadUnknown)
+
+        await system.removeProfile()
+
+        XCTAssertTrue(calls.removedPositions.isEmpty)
     }
 
     // MARK: - Session

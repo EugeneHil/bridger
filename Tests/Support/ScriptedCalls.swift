@@ -7,18 +7,30 @@ final class ScriptedCalls: TunnelSystemCalling, @unchecked Sendable {
     private let changes: AsyncStream<Void>
     private let changesContinuation: AsyncStream<Void>.Continuation
 
-    /// What loading the saved configuration returns.
-    var record: SystemTunnelRecord?
+    /// The first owned record. Setting it seeds the owned list, mirroring
+    /// production where the single-record and every-record reads share one
+    /// source; a removal clears it through the list.
+    var record: SystemTunnelRecord? {
+        get { ownedRecords.first }
+        set { ownedRecords = newValue.map { [$0] } ?? [] }
+    }
+
     var loadError: (any Error)?
     var saveError: (any Error)?
-    var removeError: (any Error)?
     var startError: (any Error)?
     var reply: Data?
     var currentStatus: NEVPNStatus = .invalid
+    /// What loading every owned configuration returns for reconciliation.
+    var ownedRecords: [SystemTunnelRecord] = []
+    /// Replaces the owned list right after a scripted save, as the system
+    /// would if another writer changed the preferences mid-flight.
+    var ownedRecordsAfterSave: [SystemTunnelRecord]?
+    var ownedLoadError: (any Error)?
+    var removeOwnedError: (any Error)?
 
     private(set) var saved: SystemTunnelRecord?
     private(set) var sentMessages: [Data] = []
-    private(set) var removeCalls = 0
+    private(set) var removedPositions = IndexSet()
     private(set) var stopCalls = 0
     private(set) var startCalls = 0
     private(set) var statusReads = 0
@@ -45,15 +57,33 @@ final class ScriptedCalls: TunnelSystemCalling, @unchecked Sendable {
             throw saveError
         }
         saved = record
-        self.record = record
+        // Production updates the first owned configuration in place, or
+        // appends one; the list otherwise survives the save.
+        if ownedRecords.isEmpty {
+            ownedRecords = [record]
+        } else {
+            ownedRecords[0] = record
+        }
+        if let ownedRecordsAfterSave {
+            ownedRecords = ownedRecordsAfterSave
+        }
     }
 
-    func remove() async throws {
-        removeCalls += 1
-        if let removeError {
-            throw removeError
+    func loadOwnedRecords() async throws -> [SystemTunnelRecord] {
+        if let ownedLoadError {
+            throw ownedLoadError
         }
-        record = nil
+        return ownedRecords
+    }
+
+    func removeOwnedRecords(at positions: IndexSet) async throws {
+        removedPositions.formUnion(positions)
+        if let removeOwnedError {
+            throw removeOwnedError
+        }
+        for position in positions.sorted(by: >) where ownedRecords.indices.contains(position) {
+            ownedRecords.remove(at: position)
+        }
     }
 
     func status() async -> NEVPNStatus {
