@@ -121,6 +121,36 @@ final class AppModelTests: XCTestCase {
         XCTAssertEqual(refreshed.dashboard.handshakeLine, "Last handshake 0 min ago")
     }
 
+    // MARK: - Configuration load failures
+
+    /// A failed configuration read must surface as an actionable notice
+    /// instead of the empty state an unconfigured tunnel shows.
+    func testALoadFailureAtLaunchShowsANoticeInsteadOfAnEmptyState() async {
+        calls.loadError = CocoaError(.fileReadUnknown)
+        model.start()
+
+        let failed = await model.settle { $0.notice != nil }
+
+        XCTAssertEqual(failed.notice, AppNotice.loadFailed)
+        XCTAssertFalse(failed.hasProfile)
+    }
+
+    /// The next successful refresh retires the notice and restores the state.
+    func testARecoveredLoadClearsTheNoticeOnTheNextRefresh() async throws {
+        calls.loadError = CocoaError(.fileReadUnknown)
+        model.start()
+        _ = await model.settle { $0.notice != nil }
+
+        calls.loadError = nil
+        try await store.save(PreparedProfile(displayName: "Office", configurationText: SyntheticProfile.text))
+        await model.refresh()
+
+        let recovered = model.state
+        XCTAssertNil(recovered.notice)
+        XCTAssertTrue(recovered.hasProfile)
+        XCTAssertEqual(recovered.connection, TunnelConnection.disconnected)
+    }
+
     // MARK: - Primary action
 
     func testThePrimaryActionConnectsAndDisconnectsThroughTheSystem() async throws {

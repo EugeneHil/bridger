@@ -42,6 +42,7 @@ enum AppNotice {
     static let replaceWhileConnected = "Disconnect the tunnel before replacing its profile."
     static let permissionDenied = "The system denied the VPN permission. Nothing was saved. Try again."
     static let saveFailed = "Saving the tunnel failed. Nothing was changed. Try again."
+    static let loadFailed = "Bridger could not read the tunnel configuration. Try again."
 }
 
 /// Drives the window on top of the tunnel controller and the profile store:
@@ -89,7 +90,11 @@ final class AppModel {
     func start() {
         guard tasks.isEmpty else { return }
         tasks.append(Task { [self] in
-            await controller.refresh()
+            do {
+                try await controller.refresh()
+            } catch {
+                state.notice = AppNotice.loadFailed
+            }
             for await snapshot in controller.snapshots {
                 apply(snapshot)
             }
@@ -108,9 +113,16 @@ final class AppModel {
 
     /// Restores the saved profile and the system state when the window
     /// becomes active again: the tunnel may have changed while no signal
-    /// was delivered.
+    /// was delivered. A failed read surfaces as an actionable notice; a
+    /// successful one retires the notice it may have raised earlier.
     func refresh() async {
-        await controller.refresh()
+        do {
+            try await controller.refresh()
+        } catch {
+            state.notice = AppNotice.loadFailed
+            return
+        }
+        state.notice = nil
         let snapshot = await controller.snapshot
         apply(snapshot)
     }
@@ -175,7 +187,12 @@ final class AppModel {
         stagedText = nil
         state.importPreview = nil
         state.notice = nil
-        await controller.refresh()
+        do {
+            try await controller.refresh()
+        } catch {
+            // The import itself landed; the read failure is the notice.
+            state.notice = AppNotice.loadFailed
+        }
     }
 
     /// Discards the preview; nothing was saved.
@@ -201,7 +218,11 @@ final class AppModel {
         guard state.isRemovalPending else { return }
         state.isRemovalPending = false
         await store.remove()
-        await controller.refresh()
+        do {
+            try await controller.refresh()
+        } catch {
+            state.notice = AppNotice.loadFailed
+        }
     }
 
     func cancelRemoval() {

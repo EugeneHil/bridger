@@ -64,11 +64,13 @@ enum TunnelControllerError: Error, Equatable {
 
 /// Observes the system VPN configuration (NETunnelProviderManager in the host
 /// adapter): whether the app owns a configuration and whether its tunnel is
-/// up, plus a stream of changes.
+/// up, plus a stream of changes. Reading the saved profile throws when the
+/// system configuration cannot be read: a failure must never surface as an
+/// unconfigured tunnel.
 protocol TunnelSystemObserving: Sendable {
     func currentStatus() async -> TunnelSystemStatus
     func statusStream() -> AsyncStream<TunnelSystemStatus>
-    func savedProfile() async -> StoredProfile?
+    func savedProfile() async throws -> StoredProfile?
 }
 
 enum TunnelSystemStatus: Sendable, Equatable {
@@ -92,9 +94,22 @@ actor TunnelController {
     private let system: any TunnelSystemObserving
     private let provider: any TunnelProviderControlling
     private let clock: @Sendable () -> Date
+    /// Parks the start-grace settlement for the window's duration;
+    /// replaceable in tests so the timer runs only when a test decides.
+    private let sleep: @Sendable (TimeInterval) async throws -> Void
 
     /// The wall clock, replaceable in tests.
     nonisolated static let systemClock: @Sendable () -> Date = { Date() }
+
+    /// The wall sleeper, replaceable in tests.
+    nonisolated static let systemSleep: @Sendable (TimeInterval) async throws -> Void = { seconds in
+        try await Task.sleep(nanoseconds: UInt64(seconds * 1_000_000_000))
+    }
+
+    /// After start() returns, the system still owes the first up callback;
+    /// an `.inactive` inside this window can be a stale hand-off delivery,
+    /// so the attempt waits for the window before its failure is declared.
+    nonisolated static let startGracePeriod: TimeInterval = 3
 
     /// Every snapshot change in order, for presentation.
     nonisolated let snapshots: AsyncStream<TunnelSnapshot>
@@ -115,23 +130,30 @@ actor TunnelController {
     /// returns: while this holds, an observed `.inactive` is not a settled
     /// answer about the attempt.
     private var isStarting = false
+    /// Set when start() returns and cleared by the first up callback or the
+    /// settled failure: the boundary the grace window measures from.
+    private var startReturnedAt: Date?
 
     init(
         system: any TunnelSystemObserving,
         provider: any TunnelProviderControlling,
-        clock: @escaping @Sendable () -> Date = TunnelController.systemClock
+        clock: @escaping @Sendable () -> Date = TunnelController.systemClock,
+        sleep: @escaping @Sendable (TimeInterval) async throws -> Void = TunnelController.systemSleep
     ) {
         self.system = system
         self.provider = provider
         self.clock = clock
+        self.sleep = sleep
         let (stream, continuation) = AsyncStream.makeStream(of: TunnelSnapshot.self)
         snapshots = stream
         snapshotContinuation = continuation
     }
 
-    /// Restores the state at launch and again on foreground.
-    func refresh() async {
-        let profile = await system.savedProfile()
+    /// Restores the state at launch and again on foreground. Throws when the
+    /// saved profile cannot be read: the caller decides how the failure
+    /// surfaces, and the snapshot keeps its previous values.
+    func refresh() async throws {
+        let profile = try await system.savedProfile()
         hasProfile = profile != nil
         snapshot.profile = profile
         snapshot.failure = nil
@@ -141,7 +163,9 @@ actor TunnelController {
     }
 
     /// Starts the tunnel once; further taps during a pending activation are
-    /// ignored.
+    /// ignored. After start() returns, the attempt waits inside the grace
+    /// window for the system's first up callback, and the timer settles it
+    /// as a visible failure if the callback never comes.
     func connect() async {
         guard hasProfile, snapshot.connection == .disconnected else { return }
         snapshot.failure = nil
@@ -150,6 +174,8 @@ actor TunnelController {
         do {
             try await provider.start()
             isStarting = false
+            startReturnedAt = clock()
+            scheduleStartGraceSettlement()
         } catch TunnelControllerError.permissionDenied {
             isStarting = false
             snapshot.connection = .disconnected
@@ -196,8 +222,16 @@ actor TunnelController {
                 return
             }
             if snapshot.connection == .connecting {
+                // start() returned but the system owes its first up
+                // callback; an `.inactive` inside the grace window can be a
+                // stale hand-off delivery, and the timer settles the attempt
+                // if the callback never comes.
+                if isWithinStartGrace {
+                    return
+                }
                 // The start attempt never came up: surface it instead of
                 // silently returning to the connect button.
+                startReturnedAt = nil
                 snapshot.connection = .disconnected
                 snapshot.failure = .startFailed
             } else {
@@ -207,10 +241,39 @@ actor TunnelController {
                 snapshot.handshake = .unavailable
             }
         case .active:
+            startReturnedAt = nil
             snapshot.connection = .connected
             snapshot.handshake = .unavailable
             await pollHandshake()
         }
+    }
+
+    /// Whether start() returned recently enough that an observed `.inactive`
+    /// may still be a stale hand-off delivery.
+    private var isWithinStartGrace: Bool {
+        guard let returned = startReturnedAt else { return false }
+        return clock().timeIntervalSince(returned) < Self.startGracePeriod
+    }
+
+    /// Fails a start whose up callback never arrives: once the grace window
+    /// has passed with the attempt still pending, it settles as a visible
+    /// failure instead of a stuck connecting state. Stale timers and an
+    /// in-flight attempt fall through the guards harmlessly.
+    private func scheduleStartGraceSettlement() {
+        Task { [self] in
+            try? await sleep(Self.startGracePeriod)
+            settleExpiredStart()
+        }
+    }
+
+    private func settleExpiredStart() {
+        guard !isStarting, snapshot.connection == .connecting,
+              let returned = startReturnedAt,
+              clock().timeIntervalSince(returned) >= Self.startGracePeriod
+        else { return }
+        startReturnedAt = nil
+        snapshot.connection = .disconnected
+        snapshot.failure = .startFailed
     }
 
     private func pollHandshake() async {

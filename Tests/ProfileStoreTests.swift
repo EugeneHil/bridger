@@ -27,7 +27,7 @@ final class ProfileStoreTests: XCTestCase {
     }
 
     private func currentReference() async -> Data? {
-        await preferences.savedProfileReference()
+        try? await preferences.savedProfileReference()
     }
 
     private func secret(for reference: Data) async -> Data? {
@@ -144,6 +144,56 @@ final class ProfileStoreTests: XCTestCase {
         }
     }
 
+    /// A failed configuration read is a failure, not an unconfigured tunnel.
+    func testRestoreThrowsOnALoadFailureInsteadOfReadingAsNoProfile() async throws {
+        await installAndExpectSuccess()
+        preferences.loadError = CocoaError(.fileReadUnknown)
+
+        do {
+            _ = try await store.restore()
+            XCTFail("restore must not read a failed load as no profile")
+        } catch let error as CocoaError {
+            XCTAssertEqual(error.code, .fileReadUnknown)
+        }
+    }
+
+    /// A save that cannot read the previous reference must fail: reading the
+    /// failure as "nothing was saved" would retire nothing and orphan the
+    /// old item while the new one replaces it in preferences.
+    func testASaveDuringALoadFailureFailsWithoutLosingThePreviousProfile() async throws {
+        await installAndExpectSuccess()
+        let maybeOld = await currentReference()
+        let oldReference = try XCTUnwrap(maybeOld)
+        preferences.loadError = CocoaError(.fileReadUnknown)
+
+        do {
+            try await store.save(makeProfile(name: "Other"))
+            XCTFail("a save that cannot read the previous reference must fail")
+        } catch let error as CocoaError {
+            XCTAssertEqual(error.code, .fileReadUnknown)
+        }
+
+        XCTAssertEqual(preferences.savedReference, oldReference, "the previous configuration must stay")
+        let references = await keychain.references(ownedBy: ProfileStore.defaultService)
+        XCTAssertEqual(references.count, 1, "the failed replacement must leave the previous item untouched")
+    }
+
+    /// Removal is best effort by contract: when the configuration cannot be
+    /// read, nothing is changed, so the item waits for the next successful
+    /// removal or save instead of being deleted blind.
+    func testARemovalDuringALoadFailureChangesNothing() async throws {
+        await installAndExpectSuccess()
+        let maybeReference = await currentReference()
+        let reference = try XCTUnwrap(maybeReference)
+        preferences.loadError = CocoaError(.fileReadUnknown)
+
+        await store.remove()
+
+        let secret = await secret(for: reference)
+        XCTAssertNotNil(secret, "a removal that cannot read the configuration must not delete the secret")
+        XCTAssertNotNil(preferences.savedReference, "the configuration must stay untouched")
+    }
+
     // MARK: - Orphan cleanup
 
     func testCleanupRetiresOnlyStaleAppOwnedItems() async throws {
@@ -185,6 +235,26 @@ final class ProfileStoreTests: XCTestCase {
         XCTAssertNil(oldSecret, "the orphaned previous item must be retired")
         let stagedSecret = await keychain.rawSecret(for: staged)
         XCTAssertNotNil(stagedSecret, "the now-installed item must stay")
+    }
+
+    /// Cleanup is best effort: a failed read of the saved reference leaves
+    /// every item in place, because cleanup cannot tell orphans from the
+    /// installed profile.
+    func testACleanupDuringALoadFailureLeavesEverythingAlone() async throws {
+        await installAndExpectSuccess()
+        let maybeReference = await currentReference()
+        let reference = try XCTUnwrap(maybeReference)
+        let stalePayload = Data("stale".utf8)
+        let staleAppItem = try await keychain.save(stalePayload, service: ProfileStore.defaultService)
+        await keychain.ageItem(staleAppItem, bySeconds: 301)
+        preferences.loadError = CocoaError(.fileReadUnknown)
+
+        await store.cleanupOrphans()
+
+        let installedSecret = await secret(for: reference)
+        XCTAssertNotNil(installedSecret, "the installed profile must survive a failed cleanup")
+        let staleSecret = await keychain.rawSecret(for: staleAppItem)
+        XCTAssertNotNil(staleSecret, "no item may be retired when the saved reference is unreadable")
     }
 }
 
@@ -235,13 +305,20 @@ private final class ScriptedPreferences: TunnelPreferencesStoring, @unchecked Se
     var savedReference: Data?
     var savedDisplayName: String?
     var saveResults: [Error] = []
+    var loadError: (any Error)?
 
-    func savedProfileReference() async -> Data? {
-        savedReference
+    func savedProfileReference() async throws -> Data? {
+        if let loadError {
+            throw loadError
+        }
+        return savedReference
     }
 
-    func savedDisplayName() async -> String? {
-        savedDisplayName
+    func savedDisplayName() async throws -> String? {
+        if let loadError {
+            throw loadError
+        }
+        return savedDisplayName
     }
 
     func saveProfile(reference: Data, displayName: String) async throws {
@@ -254,6 +331,9 @@ private final class ScriptedPreferences: TunnelPreferencesStoring, @unchecked Se
     }
 
     func removeProfile() async {
+        // Mirrors the production adapter: a failed enumeration removes
+        // nothing.
+        guard loadError == nil else { return }
         savedReference = nil
         savedDisplayName = nil
     }

@@ -16,7 +16,13 @@ protocol TunnelSystemCalling: Sendable {
     /// Creates or updates that configuration. Saving may raise the system
     /// VPN permission prompt.
     func save(_ record: SystemTunnelRecord) async throws
-    func remove() async throws
+    /// Every saved configuration owned by the tunnel extension, in the
+    /// system's order. More than one can exist after an interrupted save.
+    func loadOwnedRecords() async throws -> [SystemTunnelRecord]
+    /// Removes the owned configurations at the given positions of the most
+    /// recent `loadOwnedRecords` result. Positions are only meaningful
+    /// against that result, so callers use them immediately after a load.
+    func removeOwnedRecords(at positions: IndexSet) async throws
     /// The provider session's status, `.invalid` when nothing is saved.
     func status() async -> NEVPNStatus
     func start() async throws
@@ -36,26 +42,52 @@ struct NETunnelProviderSystem: TunnelPreferencesStoring, TunnelProviderControlli
 
     // MARK: - TunnelPreferencesStoring
 
-    func savedProfileReference() async -> Data? {
-        await ownedRecord()?.profileReference
+    func savedProfileReference() async throws -> Data? {
+        try await calls.loadRecord()?.profileReference
     }
 
-    func savedDisplayName() async -> String? {
-        await ownedRecord()?.displayName
+    func savedDisplayName() async throws -> String? {
+        try await calls.loadRecord()?.displayName
     }
 
     func saveProfile(reference: Data, displayName: String) async throws {
         let record = SystemTunnelRecord(profileReference: reference, displayName: displayName)
         do {
             try await calls.save(record)
+            try await retireDuplicates(of: record)
         } catch {
             throw Self.isPermissionDenied(error) ? ProfileStoreError.permissionDenied : error
         }
     }
 
     func removeProfile() async {
-        // A configuration the system no longer lists is already removed.
-        try? await calls.remove()
+        // A configuration the system no longer lists is already removed;
+        // every duplicate must go, so a confirmed removal leaves nothing
+        // owned. Best effort like the removal itself: a failed enumeration
+        // leaves the configurations for the next removal.
+        guard let owned = try? await calls.loadOwnedRecords() else { return }
+        try? await calls.removeOwnedRecords(at: IndexSet(owned.indices))
+    }
+
+    /// After a successful save the system must carry exactly one owned
+    /// configuration: the saved one. Duplicates from interrupted saves carry
+    /// a different record and retire; duplicates identical to the saved
+    /// record collapse onto the first. Best effort: the save itself has
+    /// landed, so a failed reconciliation is not a save failure and whatever
+    /// survives retires on the next save. A reload without the saved record
+    /// means the preferences changed mid-flight and nothing may be removed.
+    private func retireDuplicates(of saved: SystemTunnelRecord) async throws {
+        guard let owned = try? await calls.loadOwnedRecords(), owned.contains(saved) else { return }
+        var keptTheSavedRecord = false
+        var stale = IndexSet()
+        for (position, owned) in owned.enumerated() {
+            if owned == saved, !keptTheSavedRecord {
+                keptTheSavedRecord = true
+            } else {
+                stale.insert(position)
+            }
+        }
+        try? await calls.removeOwnedRecords(at: stale)
     }
 
     // MARK: - TunnelProviderControlling
@@ -112,8 +144,8 @@ struct NETunnelProviderSystem: TunnelPreferencesStoring, TunnelProviderControlli
         return nsError.domain == managerDenialDomain && nsError.code == managerPermissionDenied
     }
 
-    private func ownedRecord() async -> SystemTunnelRecord? {
-        try? await calls.loadRecord()
+    private func ownedRecord() async throws -> SystemTunnelRecord? {
+        try await calls.loadRecord()
     }
 }
 
@@ -149,8 +181,9 @@ struct StoredProfileObserving: TunnelSystemObserving {
         }
     }
 
-    /// The stored profile, or nil when nothing resolves.
-    func savedProfile() async -> StoredProfile? {
-        try? await store.restore()
+    /// The stored profile, or nil when nothing is saved; a failed read is
+    /// thrown, never read as "nothing is saved".
+    func savedProfile() async throws -> StoredProfile? {
+        try await store.restore()
     }
 }
