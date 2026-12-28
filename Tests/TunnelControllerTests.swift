@@ -9,9 +9,9 @@ final class TunnelControllerTests: XCTestCase {
         super.setUp()
         system = MockSystemTunnel()
         provider = MockTunnelProvider()
-        controller = TunnelController(system: system, provider: provider) {
+        controller = TunnelController(system: system, provider: provider, clock: {
             Date(timeIntervalSince1970: 1_000_000)
-        }
+        })
     }
 
     override func tearDown() {
@@ -161,15 +161,97 @@ final class TunnelControllerTests: XCTestCase {
         XCTAssertNil(snapshot.failure, "an external disconnect is not an error")
     }
 
-    func testASettledInactiveWhileConnectingBecomesAStartFailure() async throws {
+    // MARK: - Start grace
+
+    /// A controller over a manually advanced clock and a parked sleeper, so
+    /// the grace window and its timer are fully test-driven.
+    private func makeGraceController(_ clock: MockClock, _ sleeps: ParkedSleeps) -> TunnelController {
+        TunnelController(
+            system: system,
+            provider: provider,
+            clock: { clock.date },
+            sleep: { _ in try await sleeps.sleep(0) }
+        )
+    }
+
+    /// An `.inactive` delivered right after start() returned can be a stale
+    /// hand-off delivery; inside the grace window it must not declare the
+    /// attempt failed.
+    func testAnInactiveDeliveryInsideTheStartGraceIsNotAFailure() async throws {
+        let clock = MockClock()
+        let sleeps = ParkedSleeps()
+        controller = makeGraceController(clock, sleeps)
         system.configured = true
         try await controller.refresh()
 
         await controller.connect()
         await system.emit(.inactive)
 
+        let snapshot = await controller.snapshot
+        XCTAssertEqual(snapshot.connection, .connecting, "a delivery inside the grace window is not a settled answer")
+        XCTAssertNil(snapshot.failure)
+
+        sleeps.releaseAll()
+    }
+
+    /// A start that never came up must still become visible: an `.inactive`
+    /// delivered after the grace window settles the attempt as a failure.
+    func testAnInactiveDeliveryAfterTheGraceFailsTheStart() async throws {
+        let clock = MockClock()
+        let sleeps = ParkedSleeps()
+        controller = makeGraceController(clock, sleeps)
+        system.configured = true
+        try await controller.refresh()
+
+        await controller.connect()
+        clock.advance(by: TunnelController.startGracePeriod)
+        await system.emit(.inactive)
+
         let snapshot = await controller.waitForConnection(.disconnected)
         XCTAssertEqual(snapshot.failure, .startFailed, "a start that never came up must be visible")
+
+        sleeps.releaseAll()
+    }
+
+    /// The grace timer itself settles an attempt whose up callback never
+    /// arrives at all, so the pending direction cannot get stuck.
+    func testTheStartGraceTimerFailsAStartThatNeverCameUp() async throws {
+        let clock = MockClock()
+        let sleeps = ParkedSleeps()
+        controller = makeGraceController(clock, sleeps)
+        system.configured = true
+        try await controller.refresh()
+
+        await controller.connect()
+        let parkedForFailure = await sleeps.waitForParked()
+        XCTAssertTrue(parkedForFailure, "the grace timer must be parked before the release")
+        clock.advance(by: TunnelController.startGracePeriod)
+        sleeps.releaseAll()
+
+        let snapshot = await controller.waitForConnection(.disconnected)
+        XCTAssertEqual(snapshot.connection, .disconnected)
+        XCTAssertEqual(snapshot.failure, .startFailed)
+    }
+
+    /// An up callback inside the grace window connects the tunnel, and the
+    /// parked timer afterwards must not disturb the settled state.
+    func testAnActiveInsideTheGraceConnectsAndSilencesTheTimer() async throws {
+        let clock = MockClock()
+        let sleeps = ParkedSleeps()
+        controller = makeGraceController(clock, sleeps)
+        system.configured = true
+        try await controller.refresh()
+
+        await controller.connect()
+        await system.emit(.active)
+        let parkedForSilence = await sleeps.waitForParked()
+        XCTAssertTrue(parkedForSilence, "the grace timer must be parked before the release")
+        clock.advance(by: TunnelController.startGracePeriod)
+        sleeps.releaseAll()
+
+        let snapshot = await controller.waitForConnection(.connected)
+        XCTAssertEqual(snapshot.connection, .connected)
+        XCTAssertNil(snapshot.failure)
     }
 
     func testAnInactiveStatusWhileDisconnectedRaisesNothingAndKeepsTheFailure() async throws {
@@ -252,123 +334,5 @@ final class TunnelControllerTests: XCTestCase {
         XCTAssertEqual(HandshakeInfo.recorded(Date(timeIntervalSince1970: 820)).staleness(at: now), .stale)
         XCTAssertEqual(HandshakeInfo.none.staleness(at: now), .none)
         XCTAssertEqual(HandshakeInfo.unavailable.staleness(at: now), .unavailable)
-    }
-}
-
-// MARK: - Fixtures
-
-private enum MockFixtures {
-    static let profileText = "synthetic wg-quick text"
-}
-
-private final class MockSystemTunnel: TunnelSystemObserving, @unchecked Sendable {
-    static let profile = StoredProfile(displayName: "Office", configurationText: MockFixtures.profileText)
-
-    var configured = false
-    var status: TunnelSystemStatus = .inactive
-    private var continuations: [UUID: AsyncStream<TunnelSystemStatus>.Continuation] = [:]
-    private let lock = NSLock()
-
-    func currentStatus() async -> TunnelSystemStatus {
-        status
-    }
-
-    func statusStream() -> AsyncStream<TunnelSystemStatus> {
-        AsyncStream(bufferingPolicy: .unbounded) { continuation in
-            let id = UUID()
-            self.lock.lock()
-            self.continuations[id] = continuation
-            self.lock.unlock()
-            continuation.onTermination = { _ in
-                self.lock.lock()
-                self.continuations.removeValue(forKey: id)
-                self.lock.unlock()
-            }
-        }
-    }
-
-    func savedProfile() async throws -> StoredProfile? {
-        configured ? Self.profile : nil
-    }
-
-    func emit(_ newStatus: TunnelSystemStatus) async {
-        status = newStatus
-        broadcast(newStatus)
-        // Let the controller's pump task consume the event.
-        try? await Task.sleep(nanoseconds: 20_000_000)
-    }
-
-    /// Synchronous helper: NSLock is unavailable inside async contexts.
-    private func broadcast(_ newStatus: TunnelSystemStatus) {
-        lock.lock()
-        let targets = Array(continuations.values)
-        lock.unlock()
-        for continuation in targets {
-            continuation.yield(newStatus)
-        }
-    }
-}
-
-private final class MockTunnelProvider: TunnelProviderControlling, @unchecked Sendable {
-    var startCalls = 0
-    var stopCalls = 0
-    var handshakeRequests = 0
-    var handshakeReplies: [HandshakeInfo] = []
-    var handshakeReply: HandshakeInfo = .none
-    var startError: Error?
-    /// When set, `start` suspends until `releaseParkedStart` resumes it, so
-    /// a test can interleave actor work with an in-flight system call.
-    var parkStart = false
-
-    private var parkedStarts: [CheckedContinuation<Void, any Error>] = []
-    private let lock = NSLock()
-
-    func start() async throws {
-        startCalls += 1
-        if parkStart {
-            try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, any Error>) in
-                lock.lock()
-                parkedStarts.append(continuation)
-                lock.unlock()
-            }
-        }
-        if let startError {
-            throw startError
-        }
-    }
-
-    func releaseParkedStart() {
-        lock.lock()
-        let targets = parkedStarts
-        parkedStarts = []
-        lock.unlock()
-        for continuation in targets {
-            continuation.resume()
-        }
-    }
-
-    func stop() async {
-        stopCalls += 1
-    }
-
-    func requestHandshake() async -> HandshakeInfo {
-        handshakeRequests += 1
-        handshakeReplies.append(handshakeReply)
-        return handshakeReply
-    }
-}
-
-private extension TunnelController {
-    /// Polls until the controller settles on the expected connection state.
-    func waitForConnection(
-        _ target: TunnelConnection,
-        attempts: Int = 100
-    ) async -> TunnelSnapshot {
-        var current = snapshot
-        for _ in 0 ..< attempts where current.connection != target {
-            try? await Task.sleep(nanoseconds: 20_000_000)
-            current = snapshot
-        }
-        return current
     }
 }
