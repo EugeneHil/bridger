@@ -16,25 +16,28 @@ final class NETunnelProviderSystemTests: XCTestCase {
 
     // MARK: - Saved configuration
 
-    func testSavedProfileComesFromTheOwnedRecord() async {
+    func testSavedProfileComesFromTheOwnedRecord() async throws {
         calls.record = SystemTunnelRecord(profileReference: Data([1]), displayName: "Office")
 
-        let reference = await system.savedProfileReference()
-        let name = await system.savedDisplayName()
+        let reference = try await system.savedProfileReference()
+        let name = try await system.savedDisplayName()
 
         XCTAssertEqual(reference, Data([1]))
         XCTAssertEqual(name, "Office")
     }
 
-    func testAFailedLoadReadsAsNoSavedProfile() async {
+    func testAFailedLoadIsThrownInsteadOfReadingAsNoProfile() async {
         calls.record = SystemTunnelRecord(profileReference: Data([1]), displayName: "Office")
         calls.loadError = CocoaError(.fileReadUnknown)
 
-        let reference = await system.savedProfileReference()
-        let name = await system.savedDisplayName()
-
-        XCTAssertNil(reference)
-        XCTAssertNil(name)
+        do {
+            _ = try await system.savedProfileReference()
+            XCTFail("a failed load must not read as no saved profile")
+        } catch let error as CocoaError {
+            XCTAssertEqual(error.code, .fileReadUnknown)
+        } catch {
+            XCTFail("unexpected error \(error)")
+        }
     }
 
     func testSavingStoresTheReferenceAndTheDisplayName() async throws {

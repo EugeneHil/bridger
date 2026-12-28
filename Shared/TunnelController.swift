@@ -64,11 +64,13 @@ enum TunnelControllerError: Error, Equatable {
 
 /// Observes the system VPN configuration (NETunnelProviderManager in the host
 /// adapter): whether the app owns a configuration and whether its tunnel is
-/// up, plus a stream of changes.
+/// up, plus a stream of changes. Reading the saved profile throws when the
+/// system configuration cannot be read: a failure must never surface as an
+/// unconfigured tunnel.
 protocol TunnelSystemObserving: Sendable {
     func currentStatus() async -> TunnelSystemStatus
     func statusStream() -> AsyncStream<TunnelSystemStatus>
-    func savedProfile() async -> StoredProfile?
+    func savedProfile() async throws -> StoredProfile?
 }
 
 enum TunnelSystemStatus: Sendable, Equatable {
@@ -129,9 +131,11 @@ actor TunnelController {
         snapshotContinuation = continuation
     }
 
-    /// Restores the state at launch and again on foreground.
-    func refresh() async {
-        let profile = await system.savedProfile()
+    /// Restores the state at launch and again on foreground. Throws when the
+    /// saved profile cannot be read: the caller decides how the failure
+    /// surfaces, and the snapshot keeps its previous values.
+    func refresh() async throws {
+        let profile = try await system.savedProfile()
         hasProfile = profile != nil
         snapshot.profile = profile
         snapshot.failure = nil

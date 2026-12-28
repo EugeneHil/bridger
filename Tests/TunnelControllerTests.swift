@@ -23,8 +23,8 @@ final class TunnelControllerTests: XCTestCase {
 
     // MARK: - Restore
 
-    func testRefreshWithoutAProfileReportsAnUnconfiguredTunnel() async {
-        await controller.refresh()
+    func testRefreshWithoutAProfileReportsAnUnconfiguredTunnel() async throws {
+        try await controller.refresh()
 
         let snapshot = await controller.snapshot
         XCTAssertEqual(snapshot.connection, .disconnected)
@@ -33,11 +33,11 @@ final class TunnelControllerTests: XCTestCase {
         XCTAssertNil(snapshot.failure)
     }
 
-    func testRefreshWithAProfileAndSystemOffReportsDisconnected() async {
+    func testRefreshWithAProfileAndSystemOffReportsDisconnected() async throws {
         system.configured = true
         system.status = .inactive
 
-        await controller.refresh()
+        try await controller.refresh()
 
         let snapshot = await controller.snapshot
         XCTAssertEqual(snapshot.connection, .disconnected)
@@ -45,11 +45,11 @@ final class TunnelControllerTests: XCTestCase {
         XCTAssertEqual(snapshot.handshake, .unavailable)
     }
 
-    func testRefreshWithSystemOnReportsConnectedAndRequestsHandshake() async {
+    func testRefreshWithSystemOnReportsConnectedAndRequestsHandshake() async throws {
         system.configured = true
         system.status = .active
 
-        await controller.refresh()
+        try await controller.refresh()
 
         let snapshot = await controller.snapshot
         XCTAssertEqual(snapshot.connection, .connected)
@@ -60,9 +60,9 @@ final class TunnelControllerTests: XCTestCase {
 
     // MARK: - Connect
 
-    func testConnectMovesToActivatingAndThenOn() async {
+    func testConnectMovesToActivatingAndThenOn() async throws {
         system.configured = true
-        await controller.refresh()
+        try await controller.refresh()
 
         await controller.connect()
 
@@ -75,9 +75,9 @@ final class TunnelControllerTests: XCTestCase {
         XCTAssertEqual(snapshot.connection, .connected)
     }
 
-    func testRepeatedRapidTapsStartTheTunnelOnlyOnce() async {
+    func testRepeatedRapidTapsStartTheTunnelOnlyOnce() async throws {
         system.configured = true
-        await controller.refresh()
+        try await controller.refresh()
 
         guard let tunnel = controller else {
             XCTFail("controller fixture missing")
@@ -93,10 +93,10 @@ final class TunnelControllerTests: XCTestCase {
         XCTAssertEqual(snapshot.connection, .connecting)
     }
 
-    func testDeniedPermissionRestoresAUsableAction() async {
+    func testDeniedPermissionRestoresAUsableAction() async throws {
         system.configured = true
         provider.startError = TunnelControllerError.permissionDenied
-        await controller.refresh()
+        try await controller.refresh()
 
         await controller.connect()
 
@@ -115,10 +115,10 @@ final class TunnelControllerTests: XCTestCase {
 
     // MARK: - Disconnect
 
-    func testDisconnectMovesToDeactivatingAndThenOff() async {
+    func testDisconnectMovesToDeactivatingAndThenOff() async throws {
         system.configured = true
         system.status = .active
-        await controller.refresh()
+        try await controller.refresh()
 
         await controller.disconnect()
 
@@ -131,10 +131,10 @@ final class TunnelControllerTests: XCTestCase {
         XCTAssertEqual(settled.connection, .disconnected)
     }
 
-    func testRepeatedDisconnectTapsStopOnlyOnce() async {
+    func testRepeatedDisconnectTapsStopOnlyOnce() async throws {
         system.configured = true
         system.status = .active
-        await controller.refresh()
+        try await controller.refresh()
 
         guard let tunnel = controller else {
             XCTFail("controller fixture missing")
@@ -149,10 +149,10 @@ final class TunnelControllerTests: XCTestCase {
 
     // MARK: - External disconnect
 
-    func testExternalDisconnectClearsPendingStateWithoutAFailure() async {
+    func testExternalDisconnectClearsPendingStateWithoutAFailure() async throws {
         system.configured = true
         system.status = .active
-        await controller.refresh()
+        try await controller.refresh()
 
         await system.emit(.inactive)
 
@@ -161,9 +161,9 @@ final class TunnelControllerTests: XCTestCase {
         XCTAssertNil(snapshot.failure, "an external disconnect is not an error")
     }
 
-    func testASettledInactiveWhileConnectingBecomesAStartFailure() async {
+    func testASettledInactiveWhileConnectingBecomesAStartFailure() async throws {
         system.configured = true
-        await controller.refresh()
+        try await controller.refresh()
 
         await controller.connect()
         await system.emit(.inactive)
@@ -172,10 +172,10 @@ final class TunnelControllerTests: XCTestCase {
         XCTAssertEqual(snapshot.failure, .startFailed, "a start that never came up must be visible")
     }
 
-    func testAnInactiveStatusWhileDisconnectedRaisesNothingAndKeepsTheFailure() async {
+    func testAnInactiveStatusWhileDisconnectedRaisesNothingAndKeepsTheFailure() async throws {
         system.configured = true
         provider.startError = TunnelControllerError.permissionDenied
-        await controller.refresh()
+        try await controller.refresh()
 
         await controller.connect()
         let denied = await controller.snapshot
@@ -190,7 +190,7 @@ final class TunnelControllerTests: XCTestCase {
 
     // MARK: - Presentation
 
-    func testEverySnapshotChangeIsPublishedInOrder() async {
+    func testEverySnapshotChangeIsPublishedInOrder() async throws {
         system.configured = true
         let received = Collected<TunnelConnection>()
         let snapshots = controller.snapshots
@@ -201,7 +201,7 @@ final class TunnelControllerTests: XCTestCase {
         }
         defer { collector.cancel() }
 
-        await controller.refresh()
+        try await controller.refresh()
         await controller.connect()
         await system.emit(.active)
 
@@ -209,9 +209,9 @@ final class TunnelControllerTests: XCTestCase {
         XCTAssertEqual(connections, [.disconnected, .connecting, .connected])
     }
 
-    func testRefreshHandshakeAsksOnlyWhileConnected() async {
+    func testRefreshHandshakeAsksOnlyWhileConnected() async throws {
         system.configured = true
-        await controller.refresh()
+        try await controller.refresh()
         await controller.refreshHandshake()
 
         XCTAssertEqual(provider.handshakeRequests, 0, "a disconnected tunnel has no handshake to ask for")
@@ -220,16 +220,16 @@ final class TunnelControllerTests: XCTestCase {
     /// A foreground refresh that lands while a connect is still pending must
     /// not declare the attempt failed; the pending direction survives until
     /// the system settles it.
-    func testARefreshDuringAPendingConnectKeepsThePendingState() async {
+    func testARefreshDuringAPendingConnectKeepsThePendingState() async throws {
         system.configured = true
-        await controller.refresh()
+        try await controller.refresh()
 
         provider.parkStart = true
         let target: TunnelController = controller
         let connecting = Task { await target.connect() }
         _ = await controller.waitForConnection(.connecting)
 
-        await controller.refresh()
+        try await controller.refresh()
         let refreshed = await controller.snapshot
         XCTAssertEqual(refreshed.connection, .connecting, "the pending connect must survive a refresh")
         XCTAssertNil(refreshed.failure, "a still-running start is not a failure")
@@ -287,7 +287,7 @@ private final class MockSystemTunnel: TunnelSystemObserving, @unchecked Sendable
         }
     }
 
-    func savedProfile() async -> StoredProfile? {
+    func savedProfile() async throws -> StoredProfile? {
         configured ? Self.profile : nil
     }
 

@@ -12,8 +12,8 @@ final class StoredProfileObservingTests: XCTestCase {
 
     // MARK: - Stored profile
 
-    func testNothingIsSavedUntilAProfileIsInstalled() async {
-        let profile = await system.savedProfile()
+    func testNothingIsSavedUntilAProfileIsInstalled() async throws {
+        let profile = try await system.savedProfile()
 
         XCTAssertNil(profile)
     }
@@ -21,12 +21,27 @@ final class StoredProfileObservingTests: XCTestCase {
     func testTheSavedProfileIsTheOneTheStoreRestores() async throws {
         try await store.save(PreparedProfile(displayName: "Office", configurationText: "synthetic wg-quick text"))
 
-        let profile = await system.savedProfile()
+        let profile = try await system.savedProfile()
 
         XCTAssertEqual(
             profile,
             StoredProfile(displayName: "Office", configurationText: "synthetic wg-quick text")
         )
+    }
+
+    /// A failed configuration read must reach the caller as an error; an
+    /// unconfigured tunnel is a different state and must never mask it.
+    func testAFailedLoadIsThrownInsteadOfReadingAsNoProfile() async {
+        calls.loadError = CocoaError(.fileReadUnknown)
+
+        do {
+            _ = try await system.savedProfile()
+            XCTFail("a failed load must not read as no saved profile")
+        } catch let error as CocoaError {
+            XCTAssertEqual(error.code, .fileReadUnknown)
+        } catch {
+            XCTFail("unexpected error \(error)")
+        }
     }
 
     // MARK: - Status

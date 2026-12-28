@@ -42,12 +42,12 @@ struct NETunnelProviderSystem: TunnelPreferencesStoring, TunnelProviderControlli
 
     // MARK: - TunnelPreferencesStoring
 
-    func savedProfileReference() async -> Data? {
-        await ownedRecord()?.profileReference
+    func savedProfileReference() async throws -> Data? {
+        try await calls.loadRecord()?.profileReference
     }
 
-    func savedDisplayName() async -> String? {
-        await ownedRecord()?.displayName
+    func savedDisplayName() async throws -> String? {
+        try await calls.loadRecord()?.displayName
     }
 
     func saveProfile(reference: Data, displayName: String) async throws {
@@ -144,8 +144,8 @@ struct NETunnelProviderSystem: TunnelPreferencesStoring, TunnelProviderControlli
         return nsError.domain == managerDenialDomain && nsError.code == managerPermissionDenied
     }
 
-    private func ownedRecord() async -> SystemTunnelRecord? {
-        try? await calls.loadRecord()
+    private func ownedRecord() async throws -> SystemTunnelRecord? {
+        try await calls.loadRecord()
     }
 }
 
@@ -181,8 +181,9 @@ struct StoredProfileObserving: TunnelSystemObserving {
         }
     }
 
-    /// The stored profile, or nil when nothing resolves.
-    func savedProfile() async -> StoredProfile? {
-        try? await store.restore()
+    /// The stored profile, or nil when nothing is saved; a failed read is
+    /// thrown, never read as "nothing is saved".
+    func savedProfile() async throws -> StoredProfile? {
+        try await store.restore()
     }
 }

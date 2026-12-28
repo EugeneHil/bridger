@@ -40,8 +40,10 @@ protocol ProfileSecretStoring: Sendable {
 /// Saving may raise the system permission prompt; a denied or failed save
 /// must leave the previously stored configuration untouched.
 protocol TunnelPreferencesStoring: Sendable {
-    func savedProfileReference() async -> Data?
-    func savedDisplayName() async -> String?
+    /// The saved configuration's Keychain reference, or nil when nothing is
+    /// saved. A failed read is thrown, never read as "nothing is saved".
+    func savedProfileReference() async throws -> Data?
+    func savedDisplayName() async throws -> String?
     /// Persists the configuration that carries the Keychain reference. May
     /// throw `ProfileStoreError.permissionDenied` or a system error.
     func saveProfile(reference: Data, displayName: String) async throws
@@ -82,15 +84,20 @@ actor ProfileStore {
 
     /// Installs the first profile or replaces the installed one. A
     /// replacement stages the new item before switching the saved reference.
+    /// A failed read of the previous reference fails the save: treating it
+    /// as "nothing was saved" would retire nothing and orphan the old item.
     func save(_ profile: PreparedProfile) async throws {
-        let previous = await preferences.savedProfileReference()
+        let previous = try await preferences.savedProfileReference()
         try await stage(profile, retiring: previous)
     }
 
     /// Removes the confirmed profile and its secret. A configuration the
-    /// system already dropped counts as removed.
+    /// system already dropped counts as removed. A failed read of the
+    /// reference skips the secret deletion on purpose: the configuration is
+    /// not touched either, so nothing is lost and the next successful
+    /// removal or save retires the item.
     func remove() async {
-        let reference = await preferences.savedProfileReference()
+        let reference = try? await preferences.savedProfileReference()
         await preferences.removeProfile()
         if let reference {
             await secrets.delete(reference)
@@ -101,20 +108,21 @@ actor ProfileStore {
     /// saved and throws `brokenProfileReference` when the saved reference no
     /// longer resolves; the profile must then be imported again.
     func restore() async throws -> StoredProfile? {
-        guard let reference = await preferences.savedProfileReference() else { return nil }
+        guard let reference = try await preferences.savedProfileReference() else { return nil }
         let payload = await secrets.secret(for: reference)
         let text = payload.flatMap { String(data: $0, encoding: .utf8) }.flatMap { $0.isEmpty ? nil : $0 }
         guard let configurationText = text else {
             throw ProfileStoreError.brokenProfileReference
         }
-        let displayName = await preferences.savedDisplayName()
+        let displayName = try await preferences.savedDisplayName()
         return StoredProfile(displayName: displayName ?? "", configurationText: configurationText)
     }
 
     /// Retires interrupted leftovers: app-owned items that are not the saved
-    /// reference and whose creation predates the grace period.
+    /// reference and whose creation predates the grace period. Best effort:
+    /// a failed read of the saved reference leaves everything in place.
     func cleanupOrphans() async {
-        let current = await preferences.savedProfileReference()
+        let current = try? await preferences.savedProfileReference()
         let cutoff = Date().addingTimeInterval(-orphanGracePeriod)
         for owned in await secrets.references(ownedBy: service) {
             if owned.reference == current {
