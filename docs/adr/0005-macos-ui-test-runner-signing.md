@@ -42,3 +42,5 @@ reason; a runner granted the permission exercises them unchanged.
   pass.
 - If Xcode changes how the Debug default signs the runner, the failure
   signature is the early-exit crash above; revisit this record first.
+
+<!-- ci-path-filter probe: documentation-only pull request, safe to close without merging. -->
