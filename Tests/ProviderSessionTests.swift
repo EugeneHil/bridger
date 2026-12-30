@@ -198,46 +198,6 @@ final class ProviderSessionTests: XCTestCase {
 
     /// A deferred start carries its own validation: a configuration that
     /// cannot start fails with its own error once the stop has finished.
-    func testTwoStartsDuringStopBuildOnlyOneReplacementEngine() {
-        let session = makeSession()
-        start(session, configuration: savedConfiguration())
-        engine.parkStops = true
-        session.stop { }
-        start(session, configuration: savedConfiguration())
-        start(session, configuration: savedConfiguration())
-        engine.releaseParkedStops()
-
-        XCTAssertEqual(makeEngineCalls, 2)
-        XCTAssertEqual(attachCalls, 2)
-        XCTAssertEqual(completions.count, 3)
-    }
-
-    func testOldStartCompletionCannotAttachFlowAfterStop() {
-        let session = makeSession()
-        engine.parkStart = true
-        start(session, configuration: savedConfiguration())
-        session.stop { }
-        engine.parkStart = false
-        start(session, configuration: savedConfiguration())
-        engine.releaseParkedStart()
-
-        XCTAssertEqual(attachCalls, 1)
-        XCTAssertEqual(completions.count, 2)
-    }
-
-    func testStartWaitsForFailedFlowToRetire() {
-        let session = makeSession()
-        engine.parkStops = true
-        attachResult = false
-        start(session, configuration: savedConfiguration())
-        attachResult = true
-        start(session, configuration: savedConfiguration())
-        XCTAssertEqual(makeEngineCalls, 1)
-        engine.releaseParkedStops()
-        XCTAssertEqual(makeEngineCalls, 2)
-        XCTAssertEqual(completions.count, 2)
-    }
-
     func testADeferredStartThatCannotConfigureSurfacesItsOwnFailure() {
         let session = makeSession()
         start(session, configuration: savedConfiguration())
@@ -333,5 +293,47 @@ private final class StubEngine: TunnelEngine {
 
     func getRuntimeConfiguration(completionHandler: @escaping (String?) -> Void) {
         completionHandler(dump)
+    }
+}
+
+extension ProviderSessionTests {
+    func testTwoStartsDuringStopBuildOnlyOneReplacementEngine() {
+        let session = makeSession()
+        start(session, configuration: savedConfiguration())
+        engine.parkStops = true
+        session.stop { }
+        start(session, configuration: savedConfiguration())
+        start(session, configuration: savedConfiguration())
+        engine.releaseParkedStops()
+
+        XCTAssertEqual(makeEngineCalls, 2)
+        XCTAssertEqual(attachCalls, 2)
+        XCTAssertEqual(completions.count, 3)
+    }
+
+    func testOldStartCompletionCannotAttachFlowAfterStop() {
+        let session = makeSession()
+        engine.parkStart = true
+        start(session, configuration: savedConfiguration())
+        session.stop { }
+        engine.parkStart = false
+        start(session, configuration: savedConfiguration())
+        engine.releaseParkedStart()
+
+        XCTAssertEqual(attachCalls, 1)
+        XCTAssertEqual(completions.count, 2)
+    }
+
+    func testStartWaitsForFailedFlowToRetire() {
+        let session = makeSession()
+        engine.parkStops = true
+        attachResult = false
+        start(session, configuration: savedConfiguration())
+        attachResult = true
+        start(session, configuration: savedConfiguration())
+        XCTAssertEqual(makeEngineCalls, 1)
+        engine.releaseParkedStops()
+        XCTAssertEqual(makeEngineCalls, 2)
+        XCTAssertEqual(completions.count, 2)
     }
 }

@@ -291,28 +291,6 @@ final class TunnelControllerTests: XCTestCase {
         XCTAssertEqual(connections, [.disconnected, .connecting, .connected])
     }
 
-    func testOldHandshakeCannotOverwriteAReconnectedTunnel() async throws {
-        system.configured = true
-        system.status = .active
-        try await controller.refresh()
-        let (requests, pending) = AsyncStream.makeStream(of: CheckedContinuation<HandshakeInfo, Never>.self)
-        provider.pendingHandshake = pending
-        let target = try XCTUnwrap(controller)
-        let poll = Task { await target.refreshHandshake() }
-        var iterator = requests.makeAsyncIterator()
-        let request = await iterator.next()
-        let old = try XCTUnwrap(request)
-        provider.pendingHandshake = nil
-        system.status = .inactive
-        try await controller.refresh()
-        system.status = .active
-        try await controller.refresh()
-        old.resume(returning: .unavailable)
-        await poll.value
-        let snapshot = await controller.snapshot
-        XCTAssertEqual(snapshot.handshake, .none)
-    }
-
     func testRefreshHandshakeAsksOnlyWhileConnected() async throws {
         system.configured = true
         try await controller.refresh()
@@ -356,5 +334,29 @@ final class TunnelControllerTests: XCTestCase {
         XCTAssertEqual(HandshakeInfo.recorded(Date(timeIntervalSince1970: 820)).staleness(at: now), .stale)
         XCTAssertEqual(HandshakeInfo.none.staleness(at: now), .none)
         XCTAssertEqual(HandshakeInfo.unavailable.staleness(at: now), .unavailable)
+    }
+}
+
+extension TunnelControllerTests {
+    func testOldHandshakeCannotOverwriteAReconnectedTunnel() async throws {
+        system.configured = true
+        system.status = .active
+        try await controller.refresh()
+        let (requests, pending) = AsyncStream.makeStream(of: CheckedContinuation<HandshakeInfo, Never>.self)
+        provider.pendingHandshake = pending
+        let target = try XCTUnwrap(controller)
+        let poll = Task { await target.refreshHandshake() }
+        var iterator = requests.makeAsyncIterator()
+        let request = await iterator.next()
+        let old = try XCTUnwrap(request)
+        provider.pendingHandshake = nil
+        system.status = .inactive
+        try await controller.refresh()
+        system.status = .active
+        try await controller.refresh()
+        old.resume(returning: .unavailable)
+        await poll.value
+        let snapshot = await controller.snapshot
+        XCTAssertEqual(snapshot.handshake, .none)
     }
 }
