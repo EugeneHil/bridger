@@ -10,7 +10,7 @@ on:
       - "docs/**"
       - "!docs/design/tokens.json"
   push:
-    branches: [develop, main, fix/profile-reconnect-audit]
+    branches: [develop, main]
     paths-ignore: *documentation
 permissions:
   contents: read
