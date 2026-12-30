@@ -315,6 +315,7 @@ private extension ProfileImport {
             guard afterClose < value.endIndex, value[afterClose] == ":" else { return nil }
             let hostStart = value.index(after: value.startIndex)
             hostPart = String(value[hostStart ..< close])
+            guard IPv6Address(hostPart) != nil else { return nil }
             portPart = String(value[value.index(after: afterClose)...])
         } else {
             guard let colon = value.firstIndex(of: ":"), colon > value.startIndex else { return nil }

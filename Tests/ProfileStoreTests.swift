@@ -106,7 +106,7 @@ final class ProfileStoreTests: XCTestCase {
         let maybeCurrent = await currentReference()
         let reference = try XCTUnwrap(maybeCurrent)
 
-        await store.remove()
+        try await store.remove()
 
         XCTAssertNil(preferences.savedReference)
         let secret = await secret(for: reference)
@@ -178,7 +178,7 @@ final class ProfileStoreTests: XCTestCase {
         XCTAssertEqual(references.count, 1, "the failed replacement must leave the previous item untouched")
     }
 
-    /// Removal is best effort by contract: when the configuration cannot be
+    /// When the configuration cannot be
     /// read, nothing is changed, so the item waits for the next successful
     /// removal or save instead of being deleted blind.
     func testARemovalDuringALoadFailureChangesNothing() async throws {
@@ -187,7 +187,12 @@ final class ProfileStoreTests: XCTestCase {
         let reference = try XCTUnwrap(maybeReference)
         preferences.loadError = CocoaError(.fileReadUnknown)
 
-        await store.remove()
+        do {
+            try await store.remove()
+            XCTFail("Expected a failed preference read")
+        } catch {
+            XCTAssertEqual((error as? CocoaError)?.code, .fileReadUnknown)
+        }
 
         let secret = await secret(for: reference)
         XCTAssertNotNil(secret, "a removal that cannot read the configuration must not delete the secret")
@@ -331,10 +336,10 @@ private final class ScriptedPreferences: TunnelPreferencesStoring, @unchecked Se
         throw saveResults.removeFirst()
     }
 
-    func removeProfile() async {
+    func removeProfile() async throws {
         // Mirrors the production adapter: a failed enumeration removes
         // nothing.
-        guard loadError == nil, !refuseRemoval else { return }
+        if refuseRemoval { throw CocoaError(.fileWriteUnknown) }
         savedReference = nil
         savedDisplayName = nil
     }
@@ -358,7 +363,12 @@ extension ProfileStoreTests {
     func testFailedRemovalKeepsTheInstalledSecret() async throws {
         try await store.save(makeProfile())
         preferences.refuseRemoval = true
-        await store.remove()
+        do {
+            try await store.remove()
+            XCTFail("Expected a failed removal")
+        } catch {
+            XCTAssertEqual((error as? CocoaError)?.code, .fileWriteUnknown)
+        }
         let restored = try await store.restore()
         XCTAssertEqual(restored?.displayName, "Office")
     }

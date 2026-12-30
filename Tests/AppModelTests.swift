@@ -356,7 +356,7 @@ extension AppModelTests {
 
         let notice = model.state.notice
         let restored = try await store.restore()
-        XCTAssertNotNil(notice)
+        XCTAssertEqual(notice, AppNotice.removalFailed)
         XCTAssertNotNil(restored)
     }
 

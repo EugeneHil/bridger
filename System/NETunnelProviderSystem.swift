@@ -60,13 +60,9 @@ struct NETunnelProviderSystem: TunnelPreferencesStoring, TunnelProviderControlli
         }
     }
 
-    func removeProfile() async {
-        // A configuration the system no longer lists is already removed;
-        // every duplicate must go, so a confirmed removal leaves nothing
-        // owned. Best effort like the removal itself: a failed enumeration
-        // leaves the configurations for the next removal.
-        guard let owned = try? await calls.loadOwnedRecords() else { return }
-        try? await calls.removeOwnedRecords(at: IndexSet(owned.indices))
+    func removeProfile() async throws {
+        let owned = try await calls.loadOwnedRecords()
+        try await calls.removeOwnedRecords(at: IndexSet(owned.indices))
     }
 
     /// After a successful save the system must carry exactly one owned

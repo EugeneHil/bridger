@@ -42,6 +42,7 @@ enum AppNotice {
     static let replaceWhileConnected = "Disconnect the tunnel before replacing its profile."
     static let permissionDenied = "The system denied the VPN permission. Nothing was saved. Try again."
     static let saveFailed = "Saving the tunnel failed. Nothing was changed. Try again."
+    static let removalFailed = "Bridger could not remove the tunnel. Try again."
     static let loadFailed = "Bridger could not read the tunnel configuration. Try again."
 }
 
@@ -217,7 +218,16 @@ final class AppModel {
     func confirmRemoval() async {
         guard state.isRemovalPending else { return }
         state.isRemovalPending = false
-        await store.remove()
+        guard state.canEditProfile, !state.isBusy else { return }
+        state.isBusy = true
+        defer { state.isBusy = false }
+        do {
+            try await store.remove()
+        } catch {
+            state.notice = AppNotice.removalFailed
+            return
+        }
+        state.notice = nil
         do {
             try await controller.refresh()
         } catch {

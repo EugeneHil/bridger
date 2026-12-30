@@ -136,11 +136,11 @@ final class NETunnelProviderSystemTests: XCTestCase {
 
     /// A confirmed removal must retire every owned configuration, not only
     /// the first match, so duplicates cannot outlive the removal.
-    func testRemovalRetiresEveryOwnedConfiguration() async {
+    func testRemovalRetiresEveryOwnedConfiguration() async throws {
         let stale = SystemTunnelRecord(profileReference: Data([1]), displayName: "Office")
         calls.ownedRecords = [stale, stale, stale]
 
-        await system.removeProfile()
+        try await system.removeProfile()
 
         XCTAssertEqual(calls.removedPositions, IndexSet([0, 1, 2]))
     }
@@ -150,7 +150,12 @@ final class NETunnelProviderSystemTests: XCTestCase {
     func testARemovalThatCannotEnumerateLeavesEverythingAlone() async {
         calls.ownedLoadError = CocoaError(.fileReadUnknown)
 
-        await system.removeProfile()
+        do {
+            try await system.removeProfile()
+            XCTFail("Expected a failed enumeration")
+        } catch {
+            XCTAssertEqual((error as? CocoaError)?.code, .fileReadUnknown)
+        }
 
         XCTAssertTrue(calls.removedPositions.isEmpty)
     }

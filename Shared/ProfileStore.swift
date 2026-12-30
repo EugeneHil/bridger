@@ -47,7 +47,7 @@ protocol TunnelPreferencesStoring: Sendable {
     /// Persists the configuration that carries the Keychain reference. May
     /// throw `ProfileStoreError.permissionDenied` or a system error.
     func saveProfile(reference: Data, displayName: String) async throws
-    func removeProfile() async
+    func removeProfile() async throws
 }
 
 /// Owns the single imported profile: one device-only Keychain item holding
@@ -70,6 +70,27 @@ actor ProfileStore {
     private let service: String
     private let orphanGracePeriod: TimeInterval
 
+    // Actor isolation alone does not span an await. Keep each preference
+    // transaction together, including the Keychain reads and retirement.
+    private var operationActive = false
+    private var waiting: [CheckedContinuation<Void, Never>] = []
+
+    private func acquire() async {
+        if operationActive {
+            await withCheckedContinuation { waiting.append($0) }
+        } else {
+            operationActive = true
+        }
+    }
+
+    private func release() {
+        if waiting.isEmpty {
+            operationActive = false
+        } else {
+            waiting.removeFirst().resume()
+        }
+    }
+
     init(
         secrets: any ProfileSecretStoring,
         preferences: any TunnelPreferencesStoring,
@@ -87,18 +108,18 @@ actor ProfileStore {
     /// A failed read of the previous reference fails the save: treating it
     /// as "nothing was saved" would retire nothing and orphan the old item.
     func save(_ profile: PreparedProfile) async throws {
+        await acquire()
+        defer { release() }
         let previous = try await preferences.savedProfileReference()
         try await stage(profile, retiring: previous)
     }
 
-    /// Removes the confirmed profile and its secret. A configuration the
-    /// system already dropped counts as removed. A failed read of the
-    /// reference skips the secret deletion on purpose: the configuration is
-    /// not touched either, so nothing is lost and the next successful
-    /// removal or save retires the item.
-    func remove() async {
-        let reference = try? await preferences.savedProfileReference()
-        await preferences.removeProfile()
+    /// Only retire the secret after the system confirms removal.
+    func remove() async throws {
+        await acquire()
+        defer { release() }
+        let reference = try await preferences.savedProfileReference()
+        try await preferences.removeProfile()
         if let reference {
             await secrets.delete(reference)
         }
@@ -108,6 +129,8 @@ actor ProfileStore {
     /// saved and throws `brokenProfileReference` when the saved reference no
     /// longer resolves; the profile must then be imported again.
     func restore() async throws -> StoredProfile? {
+        await acquire()
+        defer { release() }
         guard let reference = try await preferences.savedProfileReference() else { return nil }
         let payload = await secrets.secret(for: reference)
         let text = payload.flatMap { String(data: $0, encoding: .utf8) }.flatMap { $0.isEmpty ? nil : $0 }
@@ -124,6 +147,8 @@ actor ProfileStore {
     /// reference unknown, an installed item is indistinguishable from an
     /// orphan, and a false "nothing is saved" must not retire it.
     func cleanupOrphans() async {
+        await acquire()
+        defer { release() }
         guard let current = try? await preferences.savedProfileReference() else { return }
         let cutoff = Date().addingTimeInterval(-orphanGracePeriod)
         for owned in await secrets.references(ownedBy: service) {

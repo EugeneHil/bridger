@@ -220,7 +220,7 @@
             throw FixtureStubs.refused
         }
 
-        func removeProfile() async {
+        func removeProfile() async throws {
             reference = nil
             displayName = nil
         }

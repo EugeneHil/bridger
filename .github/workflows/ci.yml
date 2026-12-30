@@ -42,7 +42,7 @@ jobs:
           if [ -n "$(git ls-files '*.swift')" ]; then echo present=true; else echo present=false; fi >> "$GITHUB_OUTPUT"
   macos-build:
     needs: native-sources
-    if: github.ref_name != 'fix/profile-reconnect-audit' && needs.native-sources.outputs.present == 'true'
+    if: needs.native-sources.outputs.present == 'true'
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v7
@@ -60,7 +60,7 @@ jobs:
       - run: bash scripts/coverage.sh
   macos-ui-tests:
     needs: native-sources
-    if: github.ref_name != 'fix/profile-reconnect-audit' && needs.native-sources.outputs.present == 'true'
+    if: needs.native-sources.outputs.present == 'true'
     runs-on: macos-latest
     timeout-minutes: 30
     steps:
@@ -78,7 +78,7 @@ jobs:
           if-no-files-found: ignore
   macos-ui-tests-host:
     needs: native-sources
-    if: github.ref_name != 'fix/profile-reconnect-audit' && needs.native-sources.outputs.present == 'true'
+    if: needs.native-sources.outputs.present == 'true'
     runs-on: macos-latest
     timeout-minutes: 30
     steps:

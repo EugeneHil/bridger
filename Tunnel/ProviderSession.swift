@@ -21,6 +21,7 @@ final class ProviderSession: @unchecked Sendable {
     private let log: (_ isError: Bool, _ message: String) -> Void
 
     private var engine: (any TunnelEngine)?
+    private var engineID: UUID?
     /// True from a stop until its engine reports completion; a start inside
     /// this window must wait instead of building a second engine.
     private var isStopping = false
@@ -86,7 +87,12 @@ final class ProviderSession: @unchecked Sendable {
             completionHandler()
             return
         }
+        retire(engine, completionHandler: completionHandler)
+    }
+
+    private func retire(_ engine: any TunnelEngine, completionHandler: @escaping () -> Void) {
         isStopping = true
+        engineID = nil
         self.engine = nil
         engine.stop { [weak self] _ in
             guard let self else {
@@ -98,7 +104,7 @@ final class ProviderSession: @unchecked Sendable {
             let deferred = deferredStarts
             deferredStarts = []
             for start in deferred {
-                startNow(providerConfiguration: start.configuration, completionHandler: start.completionHandler)
+                self.start(providerConfiguration: start.configuration, completionHandler: start.completionHandler)
             }
         }
     }
@@ -127,10 +133,16 @@ final class ProviderSession: @unchecked Sendable {
             completionHandler(TunnelStartError.engineStartFailed)
             return
         }
+        let id = UUID()
+        engineID = id
         self.engine = engine
         engine.start(tunnelConfiguration: configuration) { [weak self] adapterError in
-            guard let self else { return }
+            guard let self, engineID == id else {
+                completionHandler(TunnelStartError.engineStartFailed)
+                return
+            }
             if adapterError != nil {
+                engineID = nil
                 // The adapter has already logged the underlying reason
                 // privately through its own handler.
                 log(true, "Starting the engine failed")
@@ -144,8 +156,7 @@ final class ProviderSession: @unchecked Sendable {
                 // Without the packet flow the engine is useless: retire it
                 // before reporting the failure.
                 log(true, "Start refused: the tunnel socket was not found")
-                self.engine = nil
-                engine.stop { _ in
+                retire(engine) {
                     completionHandler(TunnelStartError.engineStartFailed)
                 }
             }

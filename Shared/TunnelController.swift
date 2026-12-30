@@ -124,6 +124,7 @@ actor TunnelController {
         didSet { snapshotContinuation.yield(snapshot) }
     }
 
+    private var handshakeRequestID: UUID?
     private var hasProfile = false
     private var observing = false
     /// True from the moment a connect asks the system until its completion
@@ -191,6 +192,7 @@ actor TunnelController {
     /// ignored.
     func disconnect() async {
         guard snapshot.connection == .connected else { return }
+        handshakeRequestID = nil
         snapshot.connection = .disconnecting
         await provider.stop()
     }
@@ -215,6 +217,7 @@ actor TunnelController {
     private func applySystemStatus(_ status: TunnelSystemStatus) async {
         switch status {
         case .inactive:
+            handshakeRequestID = nil
             if isStarting {
                 // The start attempt is still in flight; its own completion
                 // reports the outcome, and a refresh that lands meanwhile
@@ -277,8 +280,10 @@ actor TunnelController {
     }
 
     private func pollHandshake() async {
+        let requestID = UUID()
+        handshakeRequestID = requestID
         let reply = await provider.requestHandshake()
-        if snapshot.connection == .connected {
+        if handshakeRequestID == requestID, snapshot.connection == .connected {
             snapshot.handshake = reply
         }
     }
