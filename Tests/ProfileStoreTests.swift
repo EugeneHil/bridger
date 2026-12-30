@@ -115,6 +115,19 @@ final class ProfileStoreTests: XCTestCase {
 
     // MARK: - Restore
 
+    func testConcurrentReplacementsLeaveOnlyTheInstalledItem() async throws {
+        let target = try XCTUnwrap(store)
+        let first = makeProfile(name: "First")
+        let second = makeProfile(name: "Second")
+        async let firstSave: Void = target.save(first)
+        async let secondSave: Void = target.save(second)
+        _ = try await (firstSave, secondSave)
+
+        let references = await keychain.references(ownedBy: ProfileStore.defaultService)
+        let installed = await currentReference()
+        XCTAssertEqual(references.map(\.reference), [try XCTUnwrap(installed)])
+    }
+
     func testFailedRemovalKeepsTheInstalledSecret() async throws {
         try await store.save(makeProfile())
         preferences.refuseRemoval = true

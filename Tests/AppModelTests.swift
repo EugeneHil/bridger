@@ -293,6 +293,29 @@ final class AppModelTests: XCTestCase {
 
     // MARK: - Removal
 
+    func testRemovalFailureKeepsTheProfileAndShowsANotice() async throws {
+        try await startWithAnInstalledProfile()
+        calls.removeOwnedError = CocoaError(.fileWriteUnknown)
+        model.requestRemoval()
+        await model.confirmRemoval()
+
+        let notice = model.state.notice
+        let restored = try await store.restore()
+        XCTAssertNotNil(notice)
+        XCTAssertNotNil(restored)
+    }
+
+    func testConnectingDuringRemovalConfirmationPreventsRemoval() async throws {
+        try await startWithAnInstalledProfile()
+        model.requestRemoval()
+        await publish(.connected)
+        _ = await model.settle { $0.connection == .connected }
+        await model.confirmRemoval()
+
+        let restored = try await store.restore()
+        XCTAssertNotNil(restored)
+    }
+
     func testRemovalNeedsAConfirmationAndOnlyWorksWhileDisconnected() async throws {
         try await startWithAnInstalledProfile(connected: true)
         model.requestRemoval()

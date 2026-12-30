@@ -212,6 +212,19 @@ final class ProviderSessionTests: XCTestCase {
         XCTAssertEqual(completions.count, 3)
     }
 
+    func testOldStartCompletionCannotAttachFlowAfterStop() {
+        let session = makeSession()
+        engine.parkStart = true
+        start(session, configuration: savedConfiguration())
+        session.stop { }
+        engine.parkStart = false
+        start(session, configuration: savedConfiguration())
+        engine.releaseParkedStart()
+
+        XCTAssertEqual(attachCalls, 1)
+        XCTAssertEqual(completions.count, 2)
+    }
+
     func testStartWaitsForFailedFlowToRetire() {
         let session = makeSession()
         engine.parkStops = true
@@ -274,6 +287,8 @@ final class ProviderSessionTests: XCTestCase {
 /// A scripted engine: the test sets the outcome, the session drives it.
 private final class StubEngine: TunnelEngine {
     var startError: WireGuardAdapterError?
+    var parkStart = false
+    private var parkedStart: ((WireGuardAdapterError?) -> Void)?
     var startCalls = 0
     var stopCalls = 0
     var dump: String?
@@ -287,7 +302,16 @@ private final class StubEngine: TunnelEngine {
         completionHandler: @escaping (WireGuardAdapterError?) -> Void
     ) {
         startCalls += 1
+        if parkStart {
+            parkedStart = completionHandler
+            return
+        }
         completionHandler(startError)
+    }
+
+    func releaseParkedStart() {
+        parkedStart?(startError)
+        parkedStart = nil
     }
 
     func stop(completionHandler: @escaping (WireGuardAdapterError?) -> Void) {
