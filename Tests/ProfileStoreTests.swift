@@ -350,8 +350,9 @@ extension ProfileStoreTests {
         _ = try await (firstSave, secondSave)
 
         let references = await keychain.references(ownedBy: ProfileStore.defaultService)
-        let installed = await currentReference()
-        XCTAssertEqual(references.map(\.reference), [try XCTUnwrap(installed)])
+        let current = await currentReference()
+        let installed = try XCTUnwrap(current)
+        XCTAssertEqual(references.map(\.reference), [installed])
     }
 
     func testFailedRemovalKeepsTheInstalledSecret() async throws {

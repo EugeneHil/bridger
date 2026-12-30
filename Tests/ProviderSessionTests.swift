@@ -301,7 +301,7 @@ extension ProviderSessionTests {
         let session = makeSession()
         start(session, configuration: savedConfiguration())
         engine.parkStops = true
-        session.stop { }
+        session.stop {}
         start(session, configuration: savedConfiguration())
         start(session, configuration: savedConfiguration())
         engine.releaseParkedStops()
@@ -315,7 +315,7 @@ extension ProviderSessionTests {
         let session = makeSession()
         engine.parkStart = true
         start(session, configuration: savedConfiguration())
-        session.stop { }
+        session.stop {}
         engine.parkStart = false
         start(session, configuration: savedConfiguration())
         engine.releaseParkedStart()
