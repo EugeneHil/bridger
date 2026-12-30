@@ -1,9 +1,17 @@
 name: ci
 on:
   workflow_dispatch:
+  # Documentation-only changes skip the whole workflow, including the macOS
+  # builds. The design token snapshot stays covered because the Swift design
+  # system is generated from it, and manual dispatch always runs everything.
   pull_request:
+    paths-ignore: &documentation
+      - "**.md"
+      - "docs/**"
+      - "!docs/design/tokens.json"
   push:
     branches: [develop, main]
+    paths-ignore: *documentation
 permissions:
   contents: read
 jobs:
