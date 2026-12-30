@@ -115,6 +115,14 @@ final class ProfileStoreTests: XCTestCase {
 
     // MARK: - Restore
 
+    func testFailedRemovalKeepsTheInstalledSecret() async throws {
+        try await store.save(makeProfile())
+        preferences.refuseRemoval = true
+        await store.remove()
+        let restored = try await store.restore()
+        XCTAssertEqual(restored?.displayName, "Office")
+    }
+
     func testRestoreReturnsTheSavedProfileAfterRelaunch() async throws {
         try await store.save(makeProfile(name: "Office"))
 
@@ -305,6 +313,7 @@ private final class ScriptedPreferences: TunnelPreferencesStoring, @unchecked Se
     var savedReference: Data?
     var savedDisplayName: String?
     var saveResults: [Error] = []
+    var refuseRemoval = false
     var loadError: (any Error)?
 
     func savedProfileReference() async throws -> Data? {
@@ -333,7 +342,7 @@ private final class ScriptedPreferences: TunnelPreferencesStoring, @unchecked Se
     func removeProfile() async {
         // Mirrors the production adapter: a failed enumeration removes
         // nothing.
-        guard loadError == nil else { return }
+        guard loadError == nil, !refuseRemoval else { return }
         savedReference = nil
         savedDisplayName = nil
     }

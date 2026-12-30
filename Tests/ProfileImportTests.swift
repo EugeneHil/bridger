@@ -47,6 +47,12 @@ final class ProfileImportTests: XCTestCase {
         return .empty
     }
 
+    func testBracketsRequireAnIPv6Literal() {
+        for endpoint in ["[example.org]:51820", "[192.0.2.1]:51820"] {
+            XCTAssertEqual(rejection(interfaceLines(), peerLines(endpoint: endpoint)), .invalidEndpoint)
+        }
+    }
+
     func testValidMinimalProfileShowsRoutesWithoutDNS() throws {
         let text = [interfaceLines(), peerLines()].joined(separator: "\n\n")
 

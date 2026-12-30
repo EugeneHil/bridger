@@ -59,6 +59,7 @@ final class MockSystemTunnel: TunnelSystemObserving, @unchecked Sendable {
 final class MockTunnelProvider: TunnelProviderControlling, @unchecked Sendable {
     var startCalls = 0
     var stopCalls = 0
+    var pendingHandshake: AsyncStream<CheckedContinuation<HandshakeInfo, Never>>.Continuation?
     var handshakeRequests = 0
     var handshakeReplies: [HandshakeInfo] = []
     var handshakeReply: HandshakeInfo = .none
@@ -100,6 +101,9 @@ final class MockTunnelProvider: TunnelProviderControlling, @unchecked Sendable {
 
     func requestHandshake() async -> HandshakeInfo {
         handshakeRequests += 1
+        if let pendingHandshake {
+            return await withCheckedContinuation { pendingHandshake.yield($0) }
+        }
         handshakeReplies.append(handshakeReply)
         return handshakeReply
     }
