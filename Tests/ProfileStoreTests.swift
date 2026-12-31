@@ -196,6 +196,19 @@ final class ProfileStoreTests: XCTestCase {
 
     // MARK: - Orphan cleanup
 
+    func testCleanupWithoutASavedProfileRetiresOnlyExpiredItems() async throws {
+        let stale = try await keychain.save(Data([1]), service: ProfileStore.defaultService)
+        let fresh = try await keychain.save(Data([2]), service: ProfileStore.defaultService)
+        await keychain.ageItem(stale, bySeconds: 301)
+
+        await store.cleanupOrphans()
+
+        let oldPayload = await secret(for: stale)
+        let recentPayload = await secret(for: fresh)
+        XCTAssertNil(oldPayload)
+        XCTAssertNotNil(recentPayload)
+    }
+
     func testCleanupRetiresOnlyStaleAppOwnedItems() async throws {
         await installAndExpectSuccess()
         let maybeCurrent = await currentReference()
@@ -260,7 +273,7 @@ final class ProfileStoreTests: XCTestCase {
 
 // MARK: - Fixtures
 
-private actor InMemoryKeychain: ProfileSecretStoring {
+actor InMemoryKeychain: ProfileSecretStoring {
     private struct Item {
         let service: String
         var payload: Data
@@ -290,6 +303,10 @@ private actor InMemoryKeychain: ProfileSecretStoring {
         }
     }
 
+    func seed(_ reference: Data, service: String) {
+        items[reference] = Item(service: service, payload: Data([1]), createdAt: .distantPast)
+    }
+
     func ageItem(_ reference: Data, bySeconds seconds: TimeInterval) {
         items[reference]?.createdAt.addTimeInterval(-seconds)
     }
@@ -312,6 +329,11 @@ private final class ScriptedPreferences: TunnelPreferencesStoring, @unchecked Se
             throw loadError
         }
         return savedReference
+    }
+
+    func savedProfileReferences() async throws -> Set<Data> {
+        guard let reference = try await savedProfileReference() else { return [] }
+        return [reference]
     }
 
     func savedDisplayName() async throws -> String? {

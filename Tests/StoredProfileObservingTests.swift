@@ -12,6 +12,63 @@ final class StoredProfileObservingTests: XCTestCase {
 
     // MARK: - Stored profile
 
+    func testReloadWithoutAProfileChecksForInterruptedImports() async throws {
+        let profile = try await system.savedProfile()
+        XCTAssertNil(profile)
+        XCTAssertEqual(keychain.attributeQueries.count, 1)
+    }
+
+    func testFailedDuplicateRetirementPreservesTheReferencedSecret() async throws {
+        let old = PreparedProfile(displayName: "First", configurationText: "first synthetic profile")
+        try await store.save(old)
+        let previous = try XCTUnwrap(calls.record)
+        calls.ownedRecords.append(previous)
+        calls.removeOwnedError = CocoaError(.fileWriteUnknown)
+
+        try await store.save(PreparedProfile(displayName: "Next", configurationText: "next synthetic profile"))
+
+        XCTAssertEqual(calls.ownedRecords.count, 2)
+        XCTAssertEqual(keychain.items.count, 2)
+    }
+
+    func testFailedSystemRemovalPreservesTheReferencedSecret() async throws {
+        try await store.save(PreparedProfile(displayName: "First", configurationText: "synthetic profile"))
+        calls.removeOwnedError = CocoaError(.fileWriteUnknown)
+
+        await store.remove()
+
+        let profile = try await store.restore()
+        XCTAssertEqual(profile?.displayName, "First")
+    }
+
+    func testFailedEnumerationLeavesOldSecretsUntouched() async {
+        let secrets = InMemoryKeychain()
+        let store = ProfileStore(secrets: secrets, preferences: NETunnelProviderSystem(calls: calls))
+        let reference = Data([1])
+        await secrets.seed(reference, service: ProfileStore.defaultService)
+        calls.ownedLoadError = CocoaError(.fileReadUnknown)
+
+        await store.cleanupOrphans()
+
+        let retained = await secrets.secret(for: reference)
+        XCTAssertNotNil(retained)
+    }
+
+    func testCleanupPreservesEveryReferenceInSystemPreferences() async {
+        let first = Data([1])
+        let second = Data([2])
+        calls.ownedRecords = [
+            SystemTunnelRecord(profileReference: first, displayName: "First"),
+            SystemTunnelRecord(profileReference: second, displayName: "Second"),
+        ]
+        let secrets = InMemoryKeychain()
+        let store = ProfileStore(secrets: secrets, preferences: NETunnelProviderSystem(calls: calls))
+        await secrets.seed(second, service: ProfileStore.defaultService)
+        await store.cleanupOrphans()
+        let retained = await secrets.secret(for: second)
+        XCTAssertNotNil(retained)
+    }
+
     func testNothingIsSavedUntilAProfileIsInstalled() async throws {
         let profile = try await system.savedProfile()
 

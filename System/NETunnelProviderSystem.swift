@@ -19,10 +19,8 @@ protocol TunnelSystemCalling: Sendable {
     /// Every saved configuration owned by the tunnel extension, in the
     /// system's order. More than one can exist after an interrupted save.
     func loadOwnedRecords() async throws -> [SystemTunnelRecord]
-    /// Removes the owned configurations at the given positions of the most
-    /// recent `loadOwnedRecords` result. Positions are only meaningful
-    /// against that result, so callers use them immediately after a load.
-    func removeOwnedRecords(at positions: IndexSet) async throws
+    /// Selects and removes managers from the same preferences snapshot.
+    func removeOwnedRecords(selecting: @Sendable ([SystemTunnelRecord]) -> IndexSet) async throws
     /// The provider session's status, `.invalid` when nothing is saved.
     func status() async -> NEVPNStatus
     func start() async throws
@@ -46,6 +44,11 @@ struct NETunnelProviderSystem: TunnelPreferencesStoring, TunnelProviderControlli
         try await calls.loadRecord()?.profileReference
     }
 
+    func savedProfileReferences() async throws -> Set<Data> {
+        let records = try await calls.loadOwnedRecords()
+        return Set(records.compactMap(\.profileReference))
+    }
+
     func savedDisplayName() async throws -> String? {
         try await calls.loadRecord()?.displayName
     }
@@ -54,7 +57,7 @@ struct NETunnelProviderSystem: TunnelPreferencesStoring, TunnelProviderControlli
         let record = SystemTunnelRecord(profileReference: reference, displayName: displayName)
         do {
             try await calls.save(record)
-            try await retireDuplicates(of: record)
+            await retireDuplicates(of: record)
         } catch {
             throw Self.isPermissionDenied(error) ? ProfileStoreError.permissionDenied : error
         }
@@ -65,29 +68,18 @@ struct NETunnelProviderSystem: TunnelPreferencesStoring, TunnelProviderControlli
         // every duplicate must go, so a confirmed removal leaves nothing
         // owned. Best effort like the removal itself: a failed enumeration
         // leaves the configurations for the next removal.
-        guard let owned = try? await calls.loadOwnedRecords() else { return }
-        try? await calls.removeOwnedRecords(at: IndexSet(owned.indices))
+        try? await calls.removeOwnedRecords { IndexSet($0.indices) }
     }
 
-    /// After a successful save the system must carry exactly one owned
-    /// configuration: the saved one. Duplicates from interrupted saves carry
-    /// a different record and retire; duplicates identical to the saved
-    /// record collapse onto the first. Best effort: the save itself has
-    /// landed, so a failed reconciliation is not a save failure and whatever
-    /// survives retires on the next save. A reload without the saved record
-    /// means the preferences changed mid-flight and nothing may be removed.
-    private func retireDuplicates(of saved: SystemTunnelRecord) async throws {
-        guard let owned = try? await calls.loadOwnedRecords(), owned.contains(saved) else { return }
-        var keptTheSavedRecord = false
-        var stale = IndexSet()
-        for (position, owned) in owned.enumerated() {
-            if owned == saved, !keptTheSavedRecord {
-                keptTheSavedRecord = true
-            } else {
-                stale.insert(position)
-            }
+    /// Keep the first match. If the saved record disappeared, leave the
+    /// new preferences alone. A failed cleanup does not undo a successful save.
+    private func retireDuplicates(of saved: SystemTunnelRecord) async {
+        try? await calls.removeOwnedRecords { records in
+            guard let keep = records.firstIndex(of: saved) else { return [] }
+            var stale = IndexSet(records.indices)
+            stale.remove(keep)
+            return stale
         }
-        try? await calls.removeOwnedRecords(at: stale)
     }
 
     // MARK: - TunnelProviderControlling
@@ -184,6 +176,8 @@ struct StoredProfileObserving: TunnelSystemObserving {
     /// The stored profile, or nil when nothing is saved; a failed read is
     /// thrown, never read as "nothing is saved".
     func savedProfile() async throws -> StoredProfile? {
-        try await store.restore()
+        let profile = try await store.restore()
+        await store.cleanupOrphans()
+        return profile
     }
 }

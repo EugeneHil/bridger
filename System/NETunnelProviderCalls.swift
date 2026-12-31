@@ -49,10 +49,9 @@ final class NETunnelProviderCalls: TunnelSystemCalling {
         try await ownedManagers().compactMap(Self.record(_:))
     }
 
-    func removeOwnedRecords(at positions: IndexSet) async throws {
-        // Positions address the most recent load; the local array never
-        // changes while the loop removes, so every position stays valid.
+    func removeOwnedRecords(selecting: @Sendable ([SystemTunnelRecord]) -> IndexSet) async throws {
         let managers = try await ownedManagers()
+        let positions = selecting(managers.compactMap(Self.record(_:)))
         for position in positions where managers.indices.contains(position) {
             try await managers[position].removeFromPreferences()
         }
