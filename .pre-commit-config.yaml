@@ -15,7 +15,9 @@ repos:
     hooks:
       - id: check-merge-conflict
       - id: end-of-file-fixer
+        exclude: ^external/
       - id: trailing-whitespace
+        exclude: ^external/
       - id: check-added-large-files
   - repo: local
     hooks:

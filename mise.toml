@@ -1,2 +1,4 @@
 [tools]
 tuist = "4.212.0"
+# Newest Go release that accepts the runtime patch in WireGuardKit's bridge Makefile.
+go = "1.19.13"
