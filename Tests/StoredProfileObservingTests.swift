@@ -18,6 +18,29 @@ final class StoredProfileObservingTests: XCTestCase {
         XCTAssertEqual(keychain.attributeQueries.count, 1)
     }
 
+    func testFailedDuplicateRetirementPreservesTheReferencedSecret() async throws {
+        let old = PreparedProfile(displayName: "First", configurationText: "first synthetic profile")
+        try await store.save(old)
+        let previous = try XCTUnwrap(calls.record)
+        calls.ownedRecords.append(previous)
+        calls.removeOwnedError = CocoaError(.fileWriteUnknown)
+
+        try await store.save(PreparedProfile(displayName: "Next", configurationText: "next synthetic profile"))
+
+        XCTAssertEqual(calls.ownedRecords.count, 2)
+        XCTAssertEqual(keychain.items.count, 2)
+    }
+
+    func testFailedSystemRemovalPreservesTheReferencedSecret() async throws {
+        try await store.save(PreparedProfile(displayName: "First", configurationText: "synthetic profile"))
+        calls.removeOwnedError = CocoaError(.fileWriteUnknown)
+
+        await store.remove()
+
+        let profile = try await store.restore()
+        XCTAssertEqual(profile?.displayName, "First")
+    }
+
     func testCleanupPreservesEveryReferenceInSystemPreferences() async throws {
         let first = Data([1])
         let second = Data([2])
