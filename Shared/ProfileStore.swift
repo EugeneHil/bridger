@@ -43,6 +43,8 @@ protocol TunnelPreferencesStoring: Sendable {
     /// The saved configuration's Keychain reference, or nil when nothing is
     /// saved. A failed read is thrown, never read as "nothing is saved".
     func savedProfileReference() async throws -> Data?
+    /// All references still in use, including those held by duplicate configurations.
+    func savedProfileReferences() async throws -> Set<Data>
     func savedDisplayName() async throws -> String?
     /// Persists the configuration that carries the Keychain reference. May
     /// throw `ProfileStoreError.permissionDenied` or a system error.
@@ -91,17 +93,24 @@ actor ProfileStore {
         try await stage(profile, retiring: previous)
     }
 
-    /// Removes the confirmed profile and its secret. A configuration the
-    /// system already dropped counts as removed. A failed read of the
-    /// reference skips the secret deletion on purpose: the configuration is
-    /// not touched either, so nothing is lost and the next successful
-    /// removal or save retires the item.
+    /// Never retire a secret that a surviving system record still uses.
     func remove() async {
-        let reference = try? await preferences.savedProfileReference()
+        let reference: Data?
+        do {
+            reference = try await preferences.savedProfileReference()
+        } catch {
+            return
+        }
         await preferences.removeProfile()
         if let reference {
-            await secrets.delete(reference)
+            await retireIfUnused(reference)
         }
+    }
+
+    private func retireIfUnused(_ reference: Data) async {
+        guard let retained = try? await preferences.savedProfileReferences(),
+              !retained.contains(reference) else { return }
+        await secrets.delete(reference)
     }
 
     /// Restores the profile after relaunch. Returns nil when nothing is
@@ -118,18 +127,13 @@ actor ProfileStore {
         return StoredProfile(displayName: displayName ?? "", configurationText: configurationText)
     }
 
-    /// Retires interrupted leftovers: app-owned items that are not the saved
-    /// reference and whose creation predates the grace period. A failed read
-    /// of the saved reference skips the whole cleanup: with the saved
-    /// reference unknown, an installed item is indistinguishable from an
-    /// orphan, and a false "nothing is saved" must not retire it.
+    /// Only delete expired items after a successful preferences read.
+    /// An empty set means no configuration remains, unlike a failed read.
     func cleanupOrphans() async {
-        guard let current = try? await preferences.savedProfileReference() else { return }
         let cutoff = Date().addingTimeInterval(-orphanGracePeriod)
-        for owned in await secrets.references(ownedBy: service) {
-            if owned.reference == current {
-                continue
-            }
+        let candidates = await secrets.references(ownedBy: service)
+        guard let retained = try? await preferences.savedProfileReferences() else { return }
+        for owned in candidates where !retained.contains(owned.reference) {
             if owned.createdAt < cutoff {
                 await secrets.delete(owned.reference)
             }
@@ -148,7 +152,7 @@ actor ProfileStore {
             throw error
         }
         if let previous {
-            await secrets.delete(previous)
+            await retireIfUnused(previous)
         }
     }
 }

@@ -82,8 +82,8 @@ final class ScriptedCalls: TunnelSystemCalling, @unchecked Sendable {
         return ownedRecords
     }
 
-    func removeOwnedRecords(at positions: IndexSet) async throws {
-        _ = try await loadOwnedRecords()
+    func removeOwnedRecords(selecting: @Sendable ([SystemTunnelRecord]) -> IndexSet) async throws {
+        let positions = selecting(try await loadOwnedRecords())
         removedPositions.formUnion(positions)
         if let removeOwnedError {
             throw removeOwnedError

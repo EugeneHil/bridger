@@ -41,6 +41,19 @@ final class StoredProfileObservingTests: XCTestCase {
         XCTAssertEqual(profile?.displayName, "First")
     }
 
+    func testFailedEnumerationLeavesOldSecretsUntouched() async {
+        let secrets = InMemoryKeychain()
+        let store = ProfileStore(secrets: secrets, preferences: NETunnelProviderSystem(calls: calls))
+        let reference = Data([1])
+        await secrets.seed(reference, service: ProfileStore.defaultService)
+        calls.ownedLoadError = CocoaError(.fileReadUnknown)
+
+        await store.cleanupOrphans()
+
+        let retained = await secrets.secret(for: reference)
+        XCTAssertNotNil(retained)
+    }
+
     func testCleanupPreservesEveryReferenceInSystemPreferences() async {
         let first = Data([1])
         let second = Data([2])

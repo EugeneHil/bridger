@@ -331,6 +331,11 @@ private final class ScriptedPreferences: TunnelPreferencesStoring, @unchecked Se
         return savedReference
     }
 
+    func savedProfileReferences() async throws -> Set<Data> {
+        guard let reference = try await savedProfileReference() else { return [] }
+        return [reference]
+    }
+
     func savedDisplayName() async throws -> String? {
         if let loadError {
             throw loadError

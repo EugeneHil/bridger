@@ -102,8 +102,6 @@ final class NETunnelProviderSystemTests: XCTestCase {
         XCTAssertEqual(calls.removedPositions, IndexSet([1, 2]))
     }
 
-    /// Duplicates identical to the saved record collapse onto the first, so
-    /// a repeated interrupted save cannot accumulate entries.
     func testReorderingBetweenLoadsCannotDeleteTheSavedRecord() async throws {
         let saved = SystemTunnelRecord(profileReference: Data([2]), displayName: "Home")
         let stale = SystemTunnelRecord(profileReference: Data([1]), displayName: "Office")
@@ -115,6 +113,8 @@ final class NETunnelProviderSystemTests: XCTestCase {
         XCTAssertEqual(calls.ownedRecords, [saved])
     }
 
+    /// Duplicates identical to the saved record collapse onto the first, so
+    /// a repeated interrupted save cannot accumulate entries.
     func testSavingCollapsesIdenticalDuplicatesOntoOne() async throws {
         let saved = SystemTunnelRecord(profileReference: Data([2]), displayName: "Home")
         calls.ownedRecords = [saved, saved, saved]

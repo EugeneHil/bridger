@@ -15,11 +15,13 @@ enum TunnelFileImporter {
     static func beginImport<Presenter>(
         on presenter: Presenter?,
         present: (Presenter) -> Void,
-        cancel _: () -> Void
+        cancel: () -> Void
     ) {
-        if let presenter {
-            present(presenter)
+        guard let presenter else {
+            cancel()
+            return
         }
+        present(presenter)
     }
 
     /// Presents the picker modally and reads the selected file.
@@ -36,14 +38,21 @@ enum TunnelFileImporter {
             return read(url)
         #else
             await withCheckedContinuation { (continuation: CheckedContinuation<ProfileFile?, Never>) in
-                let picker = UIDocumentPickerViewController(forOpeningContentTypes: configurationTypes, asCopy: true)
-                picker.allowsMultipleSelection = false
-                let delegate = SingleImportDelegate { file in
-                    continuation.resume(returning: file)
+                beginImport(on: UIApplication.shared.firstPresenter()) { presenter in
+                    let picker = UIDocumentPickerViewController(
+                        forOpeningContentTypes: configurationTypes,
+                        asCopy: true
+                    )
+                    picker.allowsMultipleSelection = false
+                    let delegate = SingleImportDelegate { file in
+                        continuation.resume(returning: file)
+                    }
+                    picker.delegate = delegate
+                    delegate.retainUntilFinished()
+                    presenter.present(picker, animated: true)
+                } cancel: {
+                    continuation.resume(returning: nil)
                 }
-                picker.delegate = delegate
-                delegate.retainUntilFinished()
-                UIApplication.shared.firstPresenter()?.present(picker, animated: true)
             }
         #endif
     }

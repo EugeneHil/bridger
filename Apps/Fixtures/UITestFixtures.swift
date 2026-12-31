@@ -212,6 +212,11 @@
             reference
         }
 
+        func savedProfileReferences() async throws -> Set<Data> {
+            guard let reference = try await savedProfileReference() else { return [] }
+            return [reference]
+        }
+
         func savedDisplayName() async throws -> String? {
             displayName
         }
