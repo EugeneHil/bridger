@@ -41,7 +41,7 @@ final class StoredProfileObservingTests: XCTestCase {
         XCTAssertEqual(profile?.displayName, "First")
     }
 
-    func testCleanupPreservesEveryReferenceInSystemPreferences() async throws {
+    func testCleanupPreservesEveryReferenceInSystemPreferences() async {
         let first = Data([1])
         let second = Data([2])
         calls.ownedRecords = [

@@ -15,7 +15,7 @@ enum TunnelFileImporter {
     static func beginImport<Presenter>(
         on presenter: Presenter?,
         present: (Presenter) -> Void,
-        cancel: () -> Void
+        cancel _: () -> Void
     ) {
         if let presenter {
             present(presenter)
