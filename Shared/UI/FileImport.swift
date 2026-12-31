@@ -11,6 +11,17 @@ import UniformTypeIdentifiers
 enum TunnelFileImporter {
     static let configurationTypes: [UTType] = [.text, .data]
 
+    @MainActor
+    static func beginImport<Presenter>(
+        on presenter: Presenter?,
+        present: (Presenter) -> Void,
+        cancel: () -> Void
+    ) {
+        if let presenter {
+            present(presenter)
+        }
+    }
+
     /// Presents the picker modally and reads the selected file.
     @MainActor
     static func importConfiguration() async -> ProfileFile? {

@@ -12,6 +12,27 @@ final class StoredProfileObservingTests: XCTestCase {
 
     // MARK: - Stored profile
 
+    func testReloadWithoutAProfileChecksForInterruptedImports() async throws {
+        let profile = try await system.savedProfile()
+        XCTAssertNil(profile)
+        XCTAssertEqual(keychain.attributeQueries.count, 1)
+    }
+
+    func testCleanupPreservesEveryReferenceInSystemPreferences() async throws {
+        let first = Data([1])
+        let second = Data([2])
+        calls.ownedRecords = [
+            SystemTunnelRecord(profileReference: first, displayName: "First"),
+            SystemTunnelRecord(profileReference: second, displayName: "Second"),
+        ]
+        let secrets = InMemoryKeychain()
+        let store = ProfileStore(secrets: secrets, preferences: NETunnelProviderSystem(calls: calls))
+        await secrets.seed(second, service: ProfileStore.defaultService)
+        await store.cleanupOrphans()
+        let retained = await secrets.secret(for: second)
+        XCTAssertNotNil(retained)
+    }
+
     func testNothingIsSavedUntilAProfileIsInstalled() async throws {
         let profile = try await system.savedProfile()
 

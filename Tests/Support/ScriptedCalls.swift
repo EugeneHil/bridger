@@ -25,6 +25,8 @@ final class ScriptedCalls: TunnelSystemCalling, @unchecked Sendable {
     /// Replaces the owned list right after a scripted save, as the system
     /// would if another writer changed the preferences mid-flight.
     var ownedRecordsAfterSave: [SystemTunnelRecord]?
+    var reverseOnSecondLoad = false
+    private var ownedLoads = 0
     var ownedLoadError: (any Error)?
     var removeOwnedError: (any Error)?
 
@@ -73,10 +75,15 @@ final class ScriptedCalls: TunnelSystemCalling, @unchecked Sendable {
         if let ownedLoadError {
             throw ownedLoadError
         }
+        ownedLoads += 1
+        if reverseOnSecondLoad, ownedLoads == 2 {
+            ownedRecords.reverse()
+        }
         return ownedRecords
     }
 
     func removeOwnedRecords(at positions: IndexSet) async throws {
+        _ = try await loadOwnedRecords()
         removedPositions.formUnion(positions)
         if let removeOwnedError {
             throw removeOwnedError
