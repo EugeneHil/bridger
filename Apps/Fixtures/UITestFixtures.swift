@@ -158,8 +158,8 @@
             AsyncStream { _ in }
         }
 
-        func savedProfile() async -> StoredProfile? {
-            try? await store.restore()
+        func savedProfile() async throws -> StoredProfile? {
+            try await store.restore()
         }
 
         func start() async throws {
@@ -208,11 +208,16 @@
             self.displayName = displayName
         }
 
-        func savedProfileReference() async -> Data? {
+        func savedProfileReference() async throws -> Data? {
             reference
         }
 
-        func savedDisplayName() async -> String? {
+        func savedProfileReferences() async throws -> Set<Data> {
+            guard let reference = try await savedProfileReference() else { return [] }
+            return [reference]
+        }
+
+        func savedDisplayName() async throws -> String? {
             displayName
         }
 
